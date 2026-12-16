@@ -9,7 +9,7 @@ export default function ForgotForm() {
 
   if (sent) {
     return (
-      <div className="max-w-md mx-auto w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-8">
+      <div className="mx-auto w-full max-w-md border border-[var(--border)] bg-[var(--surface)] p-8" style={{ borderRadius: 16 }}>
         <h1 className="t-display-lg text-[var(--accent)] mb-3">CHECK YOUR EMAIL</h1>
         <p className="t-body text-[var(--muted)]">
           If that email has an account, a reset link is on its way. The link

@@ -1,17 +1,19 @@
 @import "tailwindcss";
 
 :root {
-  /* Warm retro arcade palette */
-  --background: #1a0e0a;
-  --surface: #2a1810;
-  --surface-2: #3a2218;
-  --border: #4a2e1f;
-  --foreground: #f5e8d0;
-  --muted: #b8a088;
-  --accent: #ff6b1a;
-  --accent-hot: #ff8a3d;
-  --crt-green: #7fd650;
-  --danger: #d63d3d;
+  --background: #0c1210;
+  --surface: #141c18;
+  --surface-2: #1c2822;
+  --border: #2c3d34;
+  --foreground: #e7f0ea;
+  --muted: #9aafa3;
+  --accent: #ff7a3c;
+  --accent-hot: #ffb088;
+  --crt-green: #6dce9a;
+  --danger: #e25b5b;
+  --coin: #f0c14a;
+  --beam: #241910;
+  --beam-edge: #c4a574;
 }
 
 @theme inline {
@@ -25,168 +27,97 @@
   --color-accent-hot: var(--accent-hot);
   --color-crt-green: var(--crt-green);
   --color-danger: var(--danger);
+  --color-coin: var(--coin);
+  --color-beam: var(--beam);
+  --color-beam-edge: var(--beam-edge);
   --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-vt323);
-  --font-display: var(--font-press-start);
+  /* VT323 is unloaded. In-game UI still reads this variable. */
+  --font-mono: ui-monospace, "Cascadia Code", "Segoe UI Mono", monospace;
+  --font-display: var(--font-display-face);
 }
 
-/* ==========================================================================
-   Type scale
-   ==========================================================================
+/* Semantic type. Pages use these classes and do not pick a raw size. */
 
-   The two display faces have wildly different per-em glyph sizes, so raw
-   font-size values do NOT produce comparable optical sizes:
-
-     - Press Start 2P (--font-display) draws very large for its em box
-     - VT323 (--font-mono) is a narrow terminal face and draws very small
-
-   Setting both from the same Tailwind scale is what previously made headings
-   render visually SMALLER than the body copy beneath them. The correction is
-   encoded once, here: VT323 runs roughly 1.6x the px size of Press Start 2P
-   to land at the same optical weight.
-
-   Components use these semantic classes and never pick a raw font-size.
-   ========================================================================== */
-
-/* --- Display (Press Start 2P) — pixel face, needs airy leading ----------- */
 .t-display-hero,
 .t-display-xl,
 .t-display-lg,
 .t-display-md,
 .t-display-sm {
-  font-family: var(--font-display), monospace;
-  font-weight: 400;
-  letter-spacing: 0;
-  line-height: 1.55;
+  font-family: var(--font-display), sans-serif;
+  font-weight: 680;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
 }
 
-.t-display-hero { font-size: 1.625rem; line-height: 1.4; } /* 26px — hero */
-.t-display-xl { font-size: 1.375rem; }  /* 22px — page hero title */
-.t-display-lg { font-size: 1.125rem; }  /* 18px — page h1 */
-.t-display-md { font-size: 0.875rem; }  /* 14px — section heading */
-.t-display-sm { font-size: 0.75rem;  }  /* 12px — card title */
+.t-display-hero { font-size: clamp(2.4rem, 5vw, 4.25rem); }
+.t-display-xl { font-size: clamp(1.8rem, 3vw, 2.4rem); }
+.t-display-lg { font-size: 1.5rem; }
+.t-display-md { font-size: 1.15rem; }
+.t-display-sm { font-size: 1rem; }
 
-@media (min-width: 640px) {
-  .t-display-hero { font-size: 2.5rem; }  /* 40px */
-  .t-display-xl { font-size: 1.875rem; } /* 30px */
-  .t-display-lg { font-size: 1.375rem; } /* 22px */
-  .t-display-md { font-size: 1rem;     } /* 16px */
-}
-
-@media (min-width: 1024px) {
-  .t-display-hero { font-size: 3rem; }    /* 48px */
-}
-
-/* --- Body (VT323) — terminal face, runs ~1.6x display to match optically -- */
 .t-body-lg,
 .t-body,
-.t-caption,
-.t-label {
-  font-family: var(--font-mono), monospace;
+.t-caption {
+  font-family: var(--font-sans), sans-serif;
   font-weight: 400;
-  line-height: 1.35;
+  line-height: 1.5;
 }
 
-.t-body-lg { font-size: 1.5rem;   }  /* 24px — lead paragraph */
-.t-body    { font-size: 1.25rem;  }  /* 20px — default copy */
-.t-caption { font-size: 1.0625rem;}  /* 17px — secondary detail */
+.t-body-lg { font-size: 1.2rem; }
+.t-body { font-size: 1.0625rem; }
+.t-caption { font-size: 0.875rem; }
 
 .t-label {
-  font-size: 1rem;                    /* 16px — uppercase micro label */
+  font-family: var(--font-sans), sans-serif;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.4;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.12em;
 }
+
+.num { font-variant-numeric: tabular-nums; }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-sans), Arial, Helvetica, sans-serif;
-  background-image:
-    radial-gradient(circle at 20% 10%, rgba(255, 107, 26, 0.08) 0%, transparent 50%),
-    radial-gradient(circle at 80% 80%, rgba(127, 214, 80, 0.04) 0%, transparent 50%);
-  background-attachment: fixed;
+  font-family: var(--font-sans), sans-serif;
+  background-image: radial-gradient(
+    ellipse 90% 42% at 50% 0%,
+    rgba(255, 122, 60, 0.06),
+    transparent 70%
+  );
 }
 
-/* ==========================================================================
-   Focus states
-   ========================================================================== */
-
-/* Keyboard users get a visible ring on every interactive element; pointer
-   users don't, since :focus-visible excludes mouse focus. */
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-  border-radius: 2px;
 }
 
-/* ==========================================================================
-   Retro effects
-   ========================================================================== */
-
-/* CRT scanline overlay used on game thumbnails and the player */
+/* Class name stays so existing markup does not break. Scanlines are gone. */
 .crt {
   position: relative;
-  overflow: hidden;
-}
-.crt::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: repeating-linear-gradient(
-    to bottom,
-    rgba(0, 0, 0, 0) 0px,
-    rgba(0, 0, 0, 0) 2px,
-    rgba(0, 0, 0, 0.15) 3px,
-    rgba(0, 0, 0, 0) 4px
-  );
-  mix-blend-mode: multiply;
 }
 
-/* Pixel-edge effect for retro tiles */
 .pixel-edge {
-  box-shadow:
-    0 0 0 2px var(--border),
-    0 4px 0 0 rgba(0, 0, 0, 0.5);
+  border: 1px solid var(--border);
+  border-radius: 12px;
 }
 
 .pixel-edge:hover {
-  box-shadow:
-    0 0 0 2px var(--accent),
-    0 6px 0 0 rgba(0, 0, 0, 0.5);
+  border-color: var(--accent);
   transform: translateY(-2px);
 }
 
-/* Emoji fallback art. Games without a card image get a deliberate framed
-   treatment rather than a bare glyph, so the library reads as uniform even
-   while art coverage is partial. */
 .tile-emoji-frame {
   display: flex;
   align-items: center;
   justify-content: center;
   width: 100%;
   height: 100%;
-  background-image:
-    repeating-linear-gradient(
-      45deg,
-      rgba(255, 255, 255, 0.02) 0px,
-      rgba(255, 255, 255, 0.02) 1px,
-      transparent 1px,
-      transparent 6px
-    );
 }
 
-@keyframes wiggle {
-  0%, 100% { transform: rotate(0deg) translateY(-2px); }
-  25% { transform: rotate(-1deg) translateY(-2px); }
-  75% { transform: rotate(1deg) translateY(-2px); }
-}
-
-.pixel-edge:hover .tile-emoji {
-  animation: wiggle 0.4s ease-in-out infinite;
-}
-
-/* Flicker for "LIVE" / "NEW" badges */
+/* In-game badges still use this. Site chrome does not. */
 @keyframes flicker {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.6; }
@@ -196,83 +127,47 @@ body {
   animation: flicker 1.4s ease-in-out infinite;
 }
 
-/* Canvas containers should not bleed */
 canvas {
   display: block;
   image-rendering: pixelated;
 }
 
-
-/* ==========================================================================
-   Surfaces
-   ========================================================================== */
-
-/* Hero backdrop. Layered radial washes in the accent and phosphor greens give
-   the band depth without an image, so it costs nothing to load. */
 .hero-band {
-  background-image:
-    radial-gradient(ellipse 80% 60% at 15% 0%, rgba(255, 107, 26, 0.16) 0%, transparent 60%),
-    radial-gradient(ellipse 70% 60% at 90% 100%, rgba(127, 214, 80, 0.1) 0%, transparent 60%),
-    linear-gradient(180deg, rgba(58, 34, 24, 0.55) 0%, rgba(26, 14, 10, 0) 100%);
+  background-image: radial-gradient(
+    ellipse 70% 80% at 18% 0%,
+    rgba(255, 122, 60, 0.1) 0%,
+    transparent 62%
+  );
 }
 
-/* Carousels scroll without a visible scrollbar — the arrows and edge fades
-   carry that job instead. Scrolling itself is untouched, so trackpad, touch
-   and keyboard all still work. */
 .no-scrollbar {
-  scrollbar-width: none;          /* Firefox */
-  -ms-overflow-style: none;       /* legacy Edge */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
 .no-scrollbar::-webkit-scrollbar {
-  display: none;                  /* WebKit */
+  display: none;
 }
 
-/* Game tiles. The lift is deliberately small — a whole grid of cards jumping
-   is noise, not feedback. */
 .game-tile {
   border: 1px solid var(--border);
-  box-shadow: 0 2px 0 0 rgba(0, 0, 0, 0.45);
   transition:
     transform 0.18s ease,
-    border-color 0.18s ease,
-    box-shadow 0.18s ease;
+    border-color 0.18s ease;
 }
 
 .game-tile:hover {
-  transform: translateY(-4px);
+  transform: translateY(-2px);
   border-color: var(--accent);
-  box-shadow:
-    0 10px 26px -8px rgba(0, 0, 0, 0.75),
-    0 0 0 1px var(--accent);
 }
 
-/* Primary calls to action. */
 .cta {
-  box-shadow: 0 3px 0 0 rgba(0, 0, 0, 0.5);
-  transition:
-    transform 0.15s ease,
-    box-shadow 0.15s ease,
-    filter 0.15s ease;
+  transition: filter 0.15s ease;
 }
 
 .cta:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 0 0 rgba(0, 0, 0, 0.5);
-  filter: brightness(1.08);
+  filter: brightness(1.06);
 }
-
-.cta:active {
-  transform: translateY(1px);
-  box-shadow: 0 1px 0 0 rgba(0, 0, 0, 0.5);
-}
-
-/* ==========================================================================
-   Reduced motion
-   ==========================================================================
-   Respect the OS-level preference. The arcade flourishes are decorative, so
-   they stop entirely rather than degrade — but hover still gives a visible
-   affordance via the pixel-edge shadow, which is not motion. */
 
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -294,9 +189,5 @@ canvas {
   .cta:hover,
   .cta:active {
     transform: none;
-  }
-
-  .pixel-edge:hover .tile-emoji {
-    animation: none;
   }
 }

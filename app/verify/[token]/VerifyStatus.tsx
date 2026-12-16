@@ -51,7 +51,7 @@ export default function VerifyStatus({ token }: { token: string }) {
   const { title, body, color } = copy[state];
 
   return (
-    <div className="max-w-md mx-auto w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-8">
+    <div className="mx-auto w-full max-w-md border border-[var(--border)] bg-[var(--surface)] p-8" style={{ borderRadius: 16 }}>
       <h1 className="t-display-lg mb-3" style={{ color }} aria-live="polite">
         {title}
       </h1>

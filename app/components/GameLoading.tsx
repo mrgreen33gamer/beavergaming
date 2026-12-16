@@ -19,7 +19,7 @@ export default function GameLoading({
         LOADING
       </p>
       <p
-        className="t-display-md flicker"
+        className="t-display-md"
         style={{ color: accent }}
       >
         {title.toUpperCase()}

@@ -2,9 +2,32 @@ import { redirect } from "next/navigation";
 import Header from "@/app/components/Header";
 import Footer from "@/app/components/Footer";
 import SignOutButton from "@/app/components/SignOutButton";
+import CoinMark from "@/app/components/CoinMark";
 import { getCurrentUser } from "@/lib/auth/server";
-import { getServerEconomy } from "@/lib/platform/server/getServerEconomy";
+import { games } from "@/lib/games";
+import { getServerAdapter, getServerEconomy, resolveServerPlayerId } from "@/lib/platform/server/getServerEconomy";
+import { readPlayerStats, type PlayerStats } from "@/lib/platform/server/standings";
 import { levelProgress, rankFor, earnMultiplier, MAX_LEVEL } from "@/lib/platform/progression";
+
+function formatPlayTime(seconds: number): string {
+  const total = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  if (hours >= 1) return `${hours}h ${minutes}m`;
+  return `${minutes}m`;
+}
+
+function topScores(stats: PlayerStats | null): { slug: string; title: string; score: number }[] {
+  if (!stats || Object.keys(stats.bestByGame).length === 0) return [];
+  return Object.entries(stats.bestByGame)
+    .map(([slug, score]) => ({
+      slug,
+      title: games.find((g) => g.slug === slug)?.title ?? slug,
+      score,
+    }))
+    .sort((a, b) => b.score - a.score || a.title.localeCompare(b.title))
+    .slice(0, 8);
+}
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +42,8 @@ export default async function AccountPage() {
   const rank = rankFor(level);
   const bonus = Math.round((earnMultiplier(level) - 1) * 100);
   const pct = needed > 0 ? Math.min(100, Math.round((intoLevel / needed) * 100)) : 100;
+  const stats = await readPlayerStats(getServerAdapter(), await resolveServerPlayerId());
+  const best = topScores(stats);
 
   return (
     <>
@@ -42,9 +67,12 @@ export default async function AccountPage() {
               )}
             </dd>
           </div>
-          <div className="flex justify-between items-baseline gap-4 p-5">
+          <div className="flex items-center justify-between gap-4 p-5">
             <dt className="t-label text-[var(--muted)]">B-Tokens</dt>
-            <dd className="t-body text-[var(--accent)]">🪙 {balance}</dd>
+            <dd className="t-body flex items-center gap-1.5" style={{ color: "var(--coin)" }}>
+              <CoinMark />
+              <span className="num">{balance}</span>
+            </dd>
           </div>
           <div className="p-5">
             <div className="flex justify-between items-baseline gap-4">
@@ -75,6 +103,48 @@ export default async function AccountPage() {
             </p>
           </div>
         </dl>
+
+        <section className="mt-10" aria-labelledby="your-record">
+          <h2 id="your-record" className="t-display-md mb-4 text-[var(--foreground)]">
+            Your record
+          </h2>
+          <dl className="rounded-lg border border-[var(--border)] bg-[var(--surface)] divide-y divide-[var(--border)]">
+            <div className="flex justify-between items-baseline gap-4 p-5">
+              <dt className="t-label text-[var(--muted)]">Time in game</dt>
+              <dd className="num t-body text-[var(--foreground)]">
+                {formatPlayTime(stats?.playSeconds ?? 0)}
+              </dd>
+            </div>
+            <div className="flex justify-between items-baseline gap-4 p-5">
+              <dt className="t-label text-[var(--muted)]">Runs</dt>
+              <dd className="num t-body text-[var(--foreground)]">{stats?.runs ?? 0}</dd>
+            </div>
+            <div className="flex justify-between items-baseline gap-4 p-5">
+              <dt className="t-label text-[var(--muted)]">Earned</dt>
+              <dd className="num t-body text-[var(--coin)]">{stats ? stats.tokensEarned : 0}</dd>
+            </div>
+            <div className="p-5">
+              <dt className="t-label text-[var(--muted)]">Best scores</dt>
+              {best.length === 0 ? (
+                <dd className="t-body mt-3 text-[var(--muted)]">No finished runs yet.</dd>
+              ) : (
+                <dd className="mt-3">
+                  <ol className="divide-y divide-[var(--border)]">
+                    {best.map((row) => (
+                      <li
+                        key={row.slug}
+                        className="flex items-baseline justify-between gap-4 py-2"
+                      >
+                        <span className="t-body text-[var(--foreground)]">{row.title}</span>
+                        <span className="num t-body text-[var(--foreground)]">{row.score}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </dd>
+              )}
+            </div>
+          </dl>
+        </section>
 
         <div className="mt-8 flex items-center gap-4 flex-wrap">
           <SignOutButton />

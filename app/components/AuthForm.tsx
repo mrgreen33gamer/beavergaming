@@ -72,7 +72,10 @@ export default function AuthForm({
 
   return (
     <div className="max-w-md mx-auto w-full">
-      <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-8">
+      <div
+        className="border border-[var(--border)] bg-[var(--surface)] p-8"
+        style={{ borderRadius: 16 }}
+      >
         <h1 className="t-display-lg text-[var(--accent)] mb-3">{title}</h1>
         {intro && <p className="t-body text-[var(--muted)] mb-6">{intro}</p>}
 
@@ -85,7 +88,7 @@ export default function AuthForm({
                 type={f.type}
                 autoComplete={f.autoComplete}
                 required={f.required ?? true}
-                className="t-body rounded border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-[var(--foreground)]"
+                className="t-body min-h-11 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 text-[var(--foreground)]"
               />
               {f.hint && <span className="t-caption text-[var(--muted)]">{f.hint}</span>}
             </label>
@@ -100,7 +103,7 @@ export default function AuthForm({
           <button
             type="submit"
             disabled={pending}
-            className="pixel-edge t-display-sm rounded-lg bg-[var(--accent)] px-6 py-3 text-[var(--background)] disabled:opacity-60"
+            className="t-display-sm min-h-11 rounded-xl bg-[var(--accent)] px-6 text-[#0c1210] disabled:opacity-60"
           >
             {pending ? "…" : submitLabel}
           </button>

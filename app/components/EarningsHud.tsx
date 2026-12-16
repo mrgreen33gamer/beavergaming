@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { subscribeAward, type Award } from "@/lib/platform/awardBus";
+import CoinMark from "./CoinMark";
 
 interface Summary {
   signedIn: boolean;
@@ -71,19 +72,18 @@ export default function EarningsHud({ gameId }: { gameId: string }) {
 
   return (
     <>
-      {/* Award toast */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className="pointer-events-none absolute left-1/2 top-4 z-30 -translate-x-1/2 rounded-lg border px-4 py-2 text-center"
+          className="pointer-events-none absolute left-1/2 top-4 z-30 -translate-x-1/2 rounded-xl border px-4 py-2 text-center"
           style={{
-            background: "rgba(26,14,10,0.94)",
+            background: "var(--surface)",
             borderColor: toast.granted > 0 ? "var(--crt-green)" : "var(--border)",
           }}
         >
           {toast.granted > 0 ? (
-            <p className="t-body text-[var(--crt-green)]">+{toast.granted} B-Tokens</p>
+            <p className="t-body num text-[var(--crt-green)]">+{toast.granted} B-Tokens</p>
           ) : toast.reason === "account_required" ? (
             <p className="t-body text-[var(--muted)]">
               Sign in to keep what you earn
@@ -99,95 +99,105 @@ export default function EarningsHud({ gameId }: { gameId: string }) {
         </div>
       )}
 
-      {/* Panel toggle, sitting with the other shell controls */}
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="pixel-edge t-body rounded bg-[var(--surface-2)] px-3 py-1"
-      >
-        🪙 {sessionEarned > 0 ? `+${sessionEarned}` : "Earnings"}
-      </button>
+      <div className="relative flex flex-col items-end gap-1">
+        <div className="flex items-center gap-2">
+          <span
+            className="t-caption inline-flex items-center gap-1.5"
+            style={{ color: "var(--coin)" }}
+          >
+            <CoinMark />
+            {summary && <span className="num">{summary.balance}</span>}
+            {sessionEarned > 0 && (
+              <span className="num text-[var(--crt-green)]">+{sessionEarned}</span>
+            )}
+          </span>
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-expanded={open}
+            className="t-body min-h-11 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 text-[var(--foreground)]"
+          >
+            Details
+          </button>
+        </div>
 
-      {open && (
-        <div className="absolute right-0 top-full z-30 mt-2 w-72 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 text-left shadow-xl">
-          {!summary ? (
-            <p className="t-caption text-[var(--muted)]">Loading…</p>
-          ) : !summary.signedIn ? (
-            <>
-              <p className="t-body mb-2 text-[var(--foreground)]">
-                You&apos;re playing as a guest
-              </p>
-              <p className="t-caption mb-3 text-[var(--muted)]">
-                Everything is playable without an account, but B-Tokens are only
-                kept for signed-in players.
-              </p>
-              <Link
-                href="/register"
-                className="cta t-display-sm inline-block rounded bg-[var(--accent)] px-4 py-2 text-[var(--background)]"
-              >
-                CREATE FREE ACCOUNT
-              </Link>
-            </>
-          ) : (
-            <>
-              <dl className="space-y-2">
-                <div className="flex justify-between gap-3">
-                  <dt className="t-caption text-[var(--muted)]">This session</dt>
-                  <dd className="t-body text-[var(--crt-green)]">+{sessionEarned}</dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="t-caption text-[var(--muted)]">Balance</dt>
-                  <dd className="t-body text-[var(--accent)]">🪙 {summary.balance}</dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="t-caption text-[var(--muted)]">Rank</dt>
-                  <dd className="t-body text-[var(--foreground)]">
-                    {summary.rank} · Lv {summary.level}
-                  </dd>
-                </div>
-                {/* Only once it rounds to a visible figure — the ramp is
-                    gradual, and "+0%" reads as broken rather than as early. */}
-                {Math.round((summary.earnMultiplier - 1) * 100) >= 1 && (
+        {summary && !summary.signedIn && (
+          <Link
+            href="/login"
+            className="t-caption text-right text-[var(--muted)] hover:text-[var(--accent)]"
+          >
+            Sign in to keep these on your account.
+          </Link>
+        )}
+
+        {open && (
+          <div className="absolute right-0 top-full z-30 mt-2 w-72 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 text-left">
+            {!summary ? (
+              <p className="t-caption text-[var(--muted)]">Loading…</p>
+            ) : (
+              <>
+                <dl className="space-y-2">
                   <div className="flex justify-between gap-3">
-                    <dt className="t-caption text-[var(--muted)]">Rank bonus</dt>
-                    <dd className="t-body text-[var(--crt-green)]">
-                      +{Math.round((summary.earnMultiplier - 1) * 100)}%
+                    <dt className="t-caption text-[var(--muted)]">This session</dt>
+                    <dd className="t-body num text-[var(--crt-green)]">+{sessionEarned}</dd>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <dt className="t-caption text-[var(--muted)]">Balance</dt>
+                    <dd
+                      className="t-body flex items-center gap-1.5"
+                      style={{ color: "var(--coin)" }}
+                    >
+                      <CoinMark />
+                      <span className="num">{summary.balance}</span>
                     </dd>
                   </div>
-                )}
-              </dl>
+                  <div className="flex justify-between gap-3">
+                    <dt className="t-caption text-[var(--muted)]">Rank</dt>
+                    <dd className="t-body text-[var(--foreground)]">
+                      {summary.rank} · Lv {summary.level}
+                    </dd>
+                  </div>
+                  {Math.round((summary.earnMultiplier - 1) * 100) >= 1 && (
+                    <div className="flex justify-between gap-3">
+                      <dt className="t-caption text-[var(--muted)]">Rank bonus</dt>
+                      <dd className="t-body num text-[var(--crt-green)]">
+                        +{Math.round((summary.earnMultiplier - 1) * 100)}%
+                      </dd>
+                    </div>
+                  )}
+                </dl>
 
-              {summary.gameCap !== null && (
-                <div className="mt-4">
-                  <div className="mb-1 flex justify-between">
-                    <span className="t-caption text-[var(--muted)]">Today, this game</span>
-                    <span className="t-caption text-[var(--muted)]">
-                      {summary.earnedTodayGame}/{summary.gameCap}
-                    </span>
-                  </div>
-                  <div
-                    className="h-2 overflow-hidden rounded border border-[var(--border)] bg-[var(--surface-2)]"
-                    role="progressbar"
-                    aria-valuenow={capPct}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-label="Daily cap progress for this game"
-                  >
+                {summary.gameCap !== null && (
+                  <div className="mt-4">
+                    <div className="mb-1 flex justify-between">
+                      <span className="t-caption text-[var(--muted)]">Today, this game</span>
+                      <span className="t-caption num text-[var(--muted)]">
+                        {summary.earnedTodayGame}/{summary.gameCap}
+                      </span>
+                    </div>
                     <div
-                      className="h-full bg-[var(--accent)]"
-                      style={{ width: `${capPct}%` }}
-                    />
+                      className="h-2 overflow-hidden rounded border border-[var(--border)] bg-[var(--surface-2)]"
+                      role="progressbar"
+                      aria-valuenow={capPct}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-label="Daily cap progress for this game"
+                    >
+                      <div
+                        className="h-full bg-[var(--accent)]"
+                        style={{ width: `${capPct}%` }}
+                      />
+                    </div>
+                    <p className="t-caption num mt-2 text-[var(--muted)]">
+                      {summary.earnedToday}/{summary.globalCap} across all games today.
+                    </p>
                   </div>
-                  <p className="t-caption mt-2 text-[var(--muted)]">
-                    {summary.earnedToday}/{summary.globalCap} across all games today.
-                  </p>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      )}
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </div>
     </>
   );
 }

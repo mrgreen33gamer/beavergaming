@@ -14,7 +14,8 @@ function silenced() {
 }
 
 function applyRotorGain() {
-  if (rotorGain) rotorGain.gain.value = silenced() ? 0 : 0.012;
+  if (rotorOsc) rotorOsc.frequency.value = 82;
+  if (rotorGain) rotorGain.gain.value = silenced() ? 0 : 0.04;
 }
 
 if (typeof window !== "undefined") {
@@ -26,11 +27,15 @@ if (typeof window !== "undefined") {
 
 // ===== Init (call on first user gesture) =====
 export function initAudio() {
-  if (ctx) return;
-  try {
-    ctx = new AudioContext();
-  } catch {
-    // Web Audio not supported — degrade silently.
+  if (!ctx) {
+    try {
+      ctx = new AudioContext();
+    } catch {
+      // Web Audio not supported — degrade silently.
+    }
+  }
+  if (ctx && ctx.state === "suspended") {
+    void ctx.resume();
   }
 }
 
@@ -165,8 +170,8 @@ export function startRotor() {
   rotorOsc = ctx.createOscillator();
   rotorGain = ctx.createGain();
   rotorOsc.type = "sine";
-  rotorOsc.frequency.value = 55;
-  rotorGain.gain.value = silenced() ? 0 : 0.012;
+  rotorOsc.frequency.value = 82;
+  rotorGain.gain.value = silenced() ? 0 : 0.04;
   // LFO modulates frequency for subtle chop-chop feel
   rotorLfo = ctx.createOscillator();
   const lfoGain = ctx.createGain();

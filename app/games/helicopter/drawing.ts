@@ -34,23 +34,118 @@ export function drawBackground(ctx: CanvasRenderingContext2D, biome: Biome, fram
   ctx.fillStyle = skyGradient(ctx, biome);
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
-  // Underwater light rays — every other frame + fewer rays for perf
-  if (biome.id === "underwater" && (frame & 1) === 0) {
+  // One sky signature per biome. Storm weather and the tornado stay scenery.
+  if (biome.id === "cave") {
+    ctx.fillStyle = biome.mountainNear;
+    ctx.beginPath();
+    const teeth: Array<[number, number]> = [[36, 48], [140, 72], [300, 40], [470, 80], [650, 54]];
+    for (const [x, h] of teeth) {
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x + 14, h);
+      ctx.lineTo(x + 28, 0);
+    }
+    ctx.fill();
+    return;
+  }
+
+  if (biome.id === "dawn") {
     ctx.save();
-    ctx.globalAlpha = 0.05;
-    const drift = frame * 0.3;
+    ctx.globalAlpha = 0.08;
+    ctx.fillStyle = "#ffd060";
     for (let i = 0; i < 3; i++) {
-      const x = ((i * 260 + drift) % (WIDTH + 200)) - 100;
-      const w = 28 + (i % 2) * 12;
-      ctx.fillStyle = "#60d0f0";
+      const x = 500 + i * 78;
+      const w = 34;
       ctx.beginPath();
-      ctx.moveTo(x, -10);
-      ctx.lineTo(x + w, -10);
-      ctx.lineTo(x + w + 50, HEIGHT + 10);
-      ctx.lineTo(x + 50, HEIGHT + 10);
+      ctx.moveTo(x, 64);
+      ctx.lineTo(x + w, 64);
+      ctx.lineTo(x + w + 36, HEIGHT);
+      ctx.lineTo(x - 18, HEIGHT);
       ctx.closePath();
       ctx.fill();
     }
+    ctx.restore();
+    return;
+  }
+
+  // Underwater light rays — every other frame + fewer rays for perf
+  if (biome.id === "underwater") {
+    if ((frame & 1) === 0) {
+      ctx.save();
+      ctx.globalAlpha = 0.09;
+      const drift = frame * 0.3;
+      for (let i = 0; i < 3; i++) {
+        const x = ((i * 260 + drift) % (WIDTH + 200)) - 100;
+        const w = 28 + (i % 2) * 12;
+        ctx.fillStyle = "#60d0f0";
+        ctx.beginPath();
+        ctx.moveTo(x, -10);
+        ctx.lineTo(x + w, -10);
+        ctx.lineTo(x + w + 50, HEIGHT + 10);
+        ctx.lineTo(x + 50, HEIGHT + 10);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    return;
+  }
+
+  if (biome.id === "storm") {
+    ctx.fillStyle = "rgba(18, 18, 30, 0.42)";
+    ctx.beginPath();
+    ctx.ellipse(180, HEIGHT - 46, 230, 26, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(32, 32, 48, 0.34)";
+    ctx.beginPath();
+    ctx.ellipse(470, HEIGHT - 34, 260, 22, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(14, 14, 24, 0.38)";
+    ctx.beginPath();
+    ctx.ellipse(660, HEIGHT - 52, 170, 18, 0, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+
+  if (biome.id === "volcanic") {
+    ctx.fillStyle = "rgba(255, 120, 40, 0.12)";
+    ctx.fillRect(0, HEIGHT - 36, WIDTH, 18);
+    ctx.fillStyle = "rgba(255, 90, 20, 0.24)";
+    ctx.fillRect(0, HEIGHT - 18, WIDTH, 18);
+    return;
+  }
+
+  if (biome.id === "neon") {
+    const skyline: Array<[number, number, number]> = [
+      [8, 56, 72],
+      [72, 44, 108],
+      [128, 68, 84],
+      [210, 48, 120],
+      [276, 60, 90],
+      [420, 52, 112],
+      [500, 76, 78],
+      [620, 64, 116],
+    ];
+    for (let i = 0; i < skyline.length; i++) {
+      const [bx, bw, bh] = skyline[i];
+      ctx.fillStyle = i % 2 === 0 ? biome.mountainFar : biome.mountainNear;
+      ctx.fillRect(bx, HEIGHT - bh, bw, bh);
+    }
+    return;
+  }
+
+  if (biome.id === "space") {
+    const cx = 700;
+    const cy = 56;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, 20, 0.55 * Math.PI, 1.65 * Math.PI);
+    ctx.fillStyle = "rgba(245, 232, 208, 0.14)";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(cx, cy, 22, 0.45 * Math.PI, 1.75 * Math.PI);
+    ctx.strokeStyle = "rgba(245, 232, 208, 0.55)";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
     ctx.restore();
   }
 }
@@ -109,8 +204,10 @@ export function drawRain(ctx: CanvasRenderingContext2D, rain: RainDrop[]) {
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   for (const r of rain) {
+    // Spawn length is 6–10; draw 18–28px so streaks read in the storm.
+    const len = 18 + (r.length - 6) * 2.5;
     ctx.moveTo(r.x, r.y);
-    ctx.lineTo(r.x - 2, r.y + r.length);
+    ctx.lineTo(r.x - 4, r.y + len);
   }
   ctx.stroke();
   // Skip per-drop splash arcs — they were a major cost in storm biome.
@@ -332,6 +429,27 @@ function drawLaserGate(ctx: CanvasRenderingContext2D, o: Obstacle, biome: Biome)
   ctx.fillRect(o.x, geo.midBot,     OBSTACLE_WIDTH, 4);    // top of lower opening
   ctx.fillRect(o.x, geo.botEdge,    OBSTACLE_WIDTH, 8);    // bottom of lower opening
 
+  // Safe opening is green. The charging or firing opening is amber, then the beam.
+  const safeWash = "rgba(80, 220, 170, 0.18)";
+  const chargeWash = "rgba(255, 180, 60, 0.28)";
+  const liveWash = "rgba(255, 180, 60, 0.55)";
+  const upperHot = phase === "charge_upper" || phase === "burst_upper" || phase === "thin_upper";
+  const lowerHot = phase === "charge_lower" || phase === "burst_lower" || phase === "thin_lower";
+  const wash = (y1: number, y2: number, color: string) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(o.x, y1, OBSTACLE_WIDTH, y2 - y1);
+  };
+  if (phase === "off") {
+    wash(geo.topEdge, geo.midTop, safeWash);
+    wash(geo.midBot, geo.botEdge, safeWash);
+  } else if (upperHot) {
+    wash(geo.topEdge, geo.midTop, phase === "charge_upper" ? chargeWash : liveWash);
+    wash(geo.midBot, geo.botEdge, safeWash);
+  } else if (lowerHot) {
+    wash(geo.topEdge, geo.midTop, safeWash);
+    wash(geo.midBot, geo.botEdge, phase === "charge_lower" ? chargeWash : liveWash);
+  }
+
   // === Eye indicators on the middle bar ===
   // A pair of "eyes" facing each opening; pupils swivel toward the side that's
   // about to fire or currently firing.
@@ -361,8 +479,8 @@ function drawEyePair(
   cx: number, cy: number, lookDir: number, angry: boolean,
   phase: ReturnType<typeof laserPhase>, progress: number
 ) {
-  const eyeR = 5;
-  const eyeSep = 7;
+  const eyeR = 8;
+  const eyeSep = 11;
   const drawOne = (x: number) => {
     // Sclera (white). When firing it goes red+bright.
     ctx.fillStyle = angry ? "#ffe0e0" : "#fff5e0";
@@ -510,7 +628,7 @@ export function drawPickup(
 function drawCoin(
   ctx: CanvasRenderingContext2D, x: number, y: number, spin: number, frame: number
 ) {
-  const R = PICKUP_SIZE * 0.78;
+  const R = PICKUP_SIZE * 1.2;
   const flip = Math.cos(spin);
   const w = Math.max(2, Math.abs(flip) * R);
 
@@ -1156,101 +1274,104 @@ export function drawBullet(ctx: CanvasRenderingContext2D, b: Bullet) {
   ctx.restore();
 }
 
-// Storm-biome tornado: a tall funnel built from rotating ellipses that taper
-// toward the ground. Position is owned by the caller; this just renders at
-// `x`. `frame` drives rotation and `phase` lets the caller offset the sway
-// independently per tornado.
+// One tornado funnel. Scenery only — no collision geometry.
+function paintTornadoFunnel(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  frame: number,
+  phase: number,
+  scale: number,
+) {
+  const topY = 6;
+  const baseY = HEIGHT - 18;
+  const topR = 70 * scale;
+  const baseR = 8 * scale;
+  const rings = 14;
+
+  for (let i = 0; i < rings; i++) {
+    const t = i / (rings - 1);
+    const ringY = topY + (baseY - topY) * t;
+    const eased = Math.pow(t, 0.72);
+    const ringR = topR * (1 - eased) + baseR * eased;
+    const sway = Math.sin(frame * 0.04 + phase + t * 3.1) * (8 + (1 - t) * 16) * scale;
+    const rx = x + sway;
+    const rot = frame * 0.06 + i * 0.45 + phase;
+    const tilt = Math.sin(rot) * 0.22;
+    const ringH = Math.max(2, ringR * 0.36);
+
+    ctx.fillStyle = `rgba(28,28,42,${0.50 + t * 0.24})`;
+    ctx.beginPath();
+    ctx.ellipse(rx, ringY, ringR, ringH, tilt, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = `rgba(96,96,128,${0.22 + t * 0.16})`;
+    ctx.beginPath();
+    ctx.ellipse(rx + ringR * 0.14, ringY, ringR * 0.6, ringH * 0.6, tilt, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = `rgba(160,160,190,${0.16 + t * 0.1})`;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(rx - ringR * 0.08, ringY, ringR * 1.04, ringH * 1.04, tilt, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = "rgba(20,20,32,0.85)";
+  ctx.beginPath();
+  ctx.ellipse(x, topY, topR + 16 * scale, 16 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "rgba(60,60,82,0.5)";
+  ctx.beginPath();
+  ctx.ellipse(x - topR * 0.28, topY - 5 * scale, topR * 0.6, 9 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const dustY = baseY + 4;
+  ctx.fillStyle = "rgba(96,90,108,0.40)";
+  ctx.beginPath();
+  ctx.ellipse(x, dustY, topR * 1.9, 16 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "rgba(72,68,86,0.34)";
+  for (let i = 0; i < 6; i++) {
+    const a = frame * 0.08 + i * 1.05 + phase;
+    const dx = x + Math.cos(a) * topR * 1.2;
+    const r = (11 + (i % 3) * 4) * scale;
+    ctx.beginPath();
+    ctx.ellipse(dx, dustY + Math.sin(a) * 3, r, r * 0.32, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+// Storm-biome tornado. `x` / `frame` / `phase` are owned by the caller.
+// A second, smaller funnel sits beside the main one for depth. Scenery only.
 export function drawTornado(
   ctx: CanvasRenderingContext2D,
   x: number,
   frame: number,
   phase: number
 ) {
-  // Geometry
-  const topY = 40;
-  const baseY = HEIGHT - 70; // sits a bit above the ground so mountains overlap
-  const topR = 56;
-  const baseR = 9;
-  const rings = 7; // fewer rings = big storm-biome savings
+  const topY = 6;
+  const baseY = HEIGHT - 18;
+  const topR = 70;
 
   ctx.save();
-  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha = 0.62;
+  paintTornadoFunnel(ctx, x + 80, frame, phase + 2, 0.58);
+  ctx.globalAlpha = 1;
+  paintTornadoFunnel(ctx, x, frame, phase, 1);
 
-  // Flat halo (no radial gradient)
-  ctx.fillStyle = "rgba(10,10,18,0.35)";
-  ctx.fillRect(x - 70, topY - 10, 140, baseY - topY + 30);
-
-  // Stack of ellipses from top to base, each rotated and swayed slightly
-  for (let i = 0; i < rings; i++) {
-    const t = i / (rings - 1);              // 0 at top, 1 at base
-    const ringY = topY + (baseY - topY) * t;
-    // Funnel taper: radius eases out as t→1, gives that hourglass narrowing
-    const eased = Math.pow(t, 0.65);
-    const ringR = topR * (1 - eased) + baseR * eased;
-    // Each ring sways with its own phase offset so the funnel writhes
-    const sway = Math.sin(frame * 0.04 + phase + t * 2.8) * (10 + (1 - t) * 18);
-    const rx = x + sway;
-    // Squashed ellipses for perspective; rotated slowly per-frame
-    const rot = frame * 0.06 + i * 0.55 + phase;
-    const tilt = Math.sin(rot) * 0.18;
-    const ringH = ringR * 0.42;
-
-    // Outer dark shell
-    ctx.fillStyle = `rgba(28,28,42,${0.55 + t * 0.20})`;
-    ctx.beginPath();
-    ctx.ellipse(rx, ringY, ringR, ringH, tilt, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Inner lighter highlight on the leading edge
-    ctx.fillStyle = `rgba(96,96,128,${0.25 + t * 0.15})`;
-    ctx.beginPath();
-    ctx.ellipse(rx + ringR * 0.15, ringY, ringR * 0.65, ringH * 0.65, tilt, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Wispy streak on the trailing edge
-    ctx.strokeStyle = `rgba(160,160,190,${0.18 + t * 0.10})`;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.ellipse(rx - ringR * 0.1, ringY, ringR * 1.05, ringH * 1.05, tilt, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  // Top "thundercloud" overhang
-  ctx.fillStyle = "rgba(20,20,32,0.85)";
-  ctx.beginPath();
-  ctx.ellipse(x, topY - 4, topR + 18, 22, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "rgba(60,60,82,0.55)";
-  ctx.beginPath();
-  ctx.ellipse(x - topR * 0.3, topY - 8, topR * 0.7, 12, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Ground dust kicked up at the base
-  const dustY = baseY + 4;
-  ctx.fillStyle = "rgba(80,75,90,0.45)";
-  for (let i = 0; i < 5; i++) {
-    const a = frame * 0.08 + i * 1.3 + phase;
-    const dx = x + Math.cos(a) * (18 + i * 4);
-    const r = 8 + (i % 3) * 3;
-    ctx.beginPath();
-    ctx.ellipse(dx, dustY + Math.sin(a) * 2, r, r * 0.4, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Swirling debris specks orbiting the funnel
-  ctx.fillStyle = "rgba(180,180,200,0.7)";
-  for (let i = 0; i < 4; i++) {
-    const spin = frame * 0.12 + i * 0.7 + phase;
-    const yT = (i / 9);
-    const orbitR = topR * 0.55 * (1 - yT * 0.55);
+  ctx.fillStyle = "rgba(186,186,206,0.8)";
+  for (let i = 0; i < 10; i++) {
+    const spin = frame * 0.12 + i * 0.63 + phase;
+    const yT = (i + 0.5) / 10;
+    const orbitR = topR * (0.92 - yT * 0.64);
     const dY = topY + (baseY - topY) * yT;
     const dX = x + Math.cos(spin) * orbitR;
-    const dz = Math.sin(spin); // depth cue: dim when behind
-    const alpha = 0.35 + dz * 0.4;
-    ctx.globalAlpha = Math.max(0.1, alpha);
-    ctx.fillRect(dX - 1, dY - 1, 2, 2);
+    const dz = Math.sin(spin);
+    ctx.globalAlpha = Math.max(0.14, 0.34 + dz * 0.46);
+    const w = 3 + (i % 3);
+    const h = 2 + (i % 2);
+    ctx.fillRect(dX - w / 2, dY - h / 2, w, h);
   }
-  ctx.globalAlpha = 1;
 
   ctx.restore();
 }

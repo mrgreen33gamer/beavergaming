@@ -12,70 +12,67 @@ export default async function Header({ activeCat }: { activeCat?: string }) {
   const user = await getCurrentUser();
 
   return (
-    <header className="border-b border-[var(--border)] bg-[var(--surface)]">
-      <div className="max-w-6xl mx-auto px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <Link href="/" className="flex items-center gap-3 group shrink-0">
-          <span className="text-3xl group-hover:rotate-12 transition-transform">🦫</span>
-          <div>
-            <h1 className="t-display-md text-[var(--accent)]">BEAVER GAMING</h1>
-            <p className="t-caption text-[var(--muted)]">
-              free games &middot; instant play &middot; no downloads
-            </p>
-          </div>
+    <header className="border-b-2 border-[var(--beam-edge)] bg-[var(--beam)]">
+      <div className="mx-auto flex max-w-6xl flex-col gap-4 px-6 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <Link href="/" className="shrink-0">
+          <h1 className="t-display-md text-[var(--foreground)]">Beaver</h1>
+          <p className="t-caption text-[var(--muted)]">Free in the browser.</p>
         </Link>
 
-        <div className="flex items-center gap-4 flex-wrap">
-          <nav aria-label="Genres" className="flex flex-wrap gap-1">
-            <Link
-              href="/"
-              aria-current={activeCat === "all" ? "page" : undefined}
-              className={`t-body px-3 py-1 rounded transition-colors ${
-                activeCat === "all"
-                  ? "bg-[var(--surface-2)] text-[var(--accent)]"
-                  : "text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--accent-hot)]"
-              }`}
-            >
-              All
-            </Link>
-            {categories.map((c) => {
-              const active = activeCat === c.id;
-              return (
-                <Link
-                  key={c.id}
-                  href={`/genre/${c.id}`}
-                  aria-current={active ? "page" : undefined}
-                  className={`t-body px-3 py-1 rounded transition-colors ${
-                    active
-                      ? "bg-[var(--surface-2)] text-[var(--accent)]"
-                      : "text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--accent-hot)]"
-                  }`}
-                >
-                  {c.label}
-                </Link>
-              );
-            })}
-          </nav>
+        <nav aria-label="Genres" className="flex flex-wrap gap-1">
+          <Link
+            href="/"
+            aria-current={activeCat === "all" ? "page" : undefined}
+            className={`t-body rounded px-3 py-1 transition-colors ${
+              activeCat === "all"
+                ? "bg-[var(--surface-2)] text-[var(--accent)]"
+                : "text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--accent-hot)]"
+            }`}
+          >
+            All
+          </Link>
+          {categories.map((c) => {
+            const active = activeCat === c.id;
+            return (
+              <Link
+                key={c.id}
+                href={`/genre/${c.id}`}
+                aria-current={active ? "page" : undefined}
+                className={`t-body rounded px-3 py-1 transition-colors ${
+                  active
+                    ? "bg-[var(--surface-2)] text-[var(--accent)]"
+                    : "text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--accent-hot)]"
+                }`}
+              >
+                {c.label}
+              </Link>
+            );
+          })}
+        </nav>
 
-          <div className="flex items-center gap-3">
-            <TokenBalance />
-            {user ? (
-              <Link
-                href="/account"
-                className="t-body px-3 py-1 rounded text-[var(--foreground)] hover:bg-[var(--surface-2)] hover:text-[var(--accent-hot)] transition-colors"
-              >
-                {user.displayName}
-              </Link>
-            ) : (
-              /* Guest play is the default, so signing in is offered rather
-                 than pushed — no modal, no interstitial. */
-              <Link
-                href="/login"
-                className="t-body px-3 py-1 rounded text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--accent-hot)] transition-colors whitespace-nowrap"
-              >
-                Sign in
-              </Link>
-            )}
-          </div>
+        <div className="flex items-center gap-3">
+          <Link
+            href="/leaderboard"
+            className="t-body whitespace-nowrap rounded px-3 py-1 text-[var(--muted)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--accent-hot)]"
+          >
+            Board
+          </Link>
+          <TokenBalance />
+          {user ? (
+            <Link
+              href="/account"
+              className="t-body rounded px-3 py-1 text-[var(--foreground)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--accent-hot)]"
+            >
+              {user.displayName}
+            </Link>
+          ) : (
+            <Link
+              href="/login"
+              className="t-body whitespace-nowrap rounded px-3 py-1 text-[var(--muted)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--accent-hot)]"
+            >
+              Sign in
+            </Link>
+          )}
         </div>
       </div>
     </header>

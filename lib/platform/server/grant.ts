@@ -39,15 +39,26 @@ export async function grantForRequest(
   const storage = getServerAdapter();
 
   if (!user) {
-    // Guests play everything and earn nothing. This is not an error — being
-    // signed out is a normal state — so it returns 200 with a reason the UI
-    // can explain, rather than a failure the game has to handle.
     const guestId = await resolveGuestId();
-    const balance = await new Economy(storage, guestId).getBalance();
+    const economy = new Economy(storage, guestId);
+    if (runId) {
+      const seen = await storage.get<boolean>("grant-run", `${guestId}:${runId}`);
+      if (seen) {
+        return {
+          granted: 0,
+          balance: await economy.getBalance(),
+          signedIn: false,
+          xp: 0,
+          level: 1,
+          rank: rankFor(1).name,
+        };
+      }
+    }
+    const granted = await apply(economy);
+    if (runId) await storage.set("grant-run", `${guestId}:${runId}`, true);
     return {
-      granted: 0,
-      balance,
-      reason: "account_required",
+      granted,
+      balance: await economy.getBalance(),
       signedIn: false,
       xp: 0,
       level: 1,

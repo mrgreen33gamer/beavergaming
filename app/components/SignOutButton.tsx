@@ -22,7 +22,7 @@ export default function SignOutButton() {
     <button
       onClick={signOut}
       disabled={pending}
-      className="pixel-edge t-display-sm rounded-lg bg-[var(--surface-2)] px-6 py-3 text-[var(--foreground)] disabled:opacity-60"
+      className="t-display-sm min-h-11 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-6 text-[var(--foreground)] disabled:opacity-60"
     >
       {pending ? "…" : "SIGN OUT"}
     </button>

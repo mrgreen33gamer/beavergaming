@@ -63,19 +63,19 @@ export const COIN_PATCH_OFFSET = 150;    // x past the pillar where the grid sit
 
 // ===== Laser gate (Neon biome) =====
 // Cycle measured in frames. Phases (as a fraction of the cycle):
-//   0.00–0.06  off (both openings safe)
-//   0.06–0.14  charge upper (telegraph, NOT deadly yet)
-//   0.14–0.22  BURST upper (deadly + super bright)
-//   0.22–0.44  thin upper (deadly + thin steady beam)
-//   0.44–0.50  off (brief breather, both safe)
-//   0.50–0.58  charge lower
-//   0.58–0.66  BURST lower
-//   0.66–0.88  thin lower
-//   0.88–1.00  off (both safe)
+//   0.00–0.04  off (both openings safe)
+//   0.04–0.22  charge upper (telegraph, NOT deadly yet)
+//   0.22–0.28  BURST upper (deadly + super bright)
+//   0.28–0.40  thin upper (deadly + thin steady beam)
+//   0.40–0.54  off (both safe)
+//   0.54–0.72  charge lower
+//   0.72–0.78  BURST lower
+//   0.78–0.90  thin lower
+//   0.90–1.00  off (both safe)
 // See laserPhase() in helpers.ts.
 export const LASER_CYCLE = 200;
 export const LASER_BAR_HEIGHT = 50;   // height of the middle bar between openings
-export const LASER_SPACING_BONUS = 100; // extra X-spacing before/after laser pillars
+export const LASER_SPACING_BONUS = 200; // extra X-spacing before/after laser pillars
 
 // ===== Space biome =====
 // On entering space, all pillars clear for this long (open void), then
@@ -93,7 +93,7 @@ export const JET_BULLET_SPEED = 7.5;
 // Lower cap: particle explosions + smoke were a major frame-time cost on mobile.
 export const MAX_PARTICLES = 90;
 // Cap rain drops (storm biome).
-export const MAX_RAIN = 36;
+export const MAX_RAIN = 72;
 // React HUD sync interval (frames). Higher = fewer re-renders = smoother canvas.
 export const UI_SYNC_FRAMES = 12;
 

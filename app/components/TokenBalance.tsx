@@ -5,6 +5,7 @@ import { getStorage } from "@/lib/platform/storage";
 import { Economy } from "@/lib/platform/economy";
 import { getPlayerId } from "@/lib/platform/player";
 import { subscribeBalance } from "@/lib/platform/balanceBus";
+import CoinMark from "./CoinMark";
 
 /** Header readout of the player's B-Token balance. */
 export default function TokenBalance() {
@@ -48,12 +49,13 @@ export default function TokenBalance() {
   return (
     <span
       aria-label={balance === null ? "Loading token balance" : `${balance} B-Tokens`}
-      title="B-Tokens are free-play currency. Server ledger when online; this device as fallback."
-      className="t-body flex items-center gap-1 text-[var(--accent)]"
+      title="B-Tokens. Sign in and they stay on your account."
+      className="t-body flex items-center gap-1.5"
+      style={{ color: "var(--coin)" }}
     >
-      <span aria-hidden="true">🪙</span>
+      <CoinMark />
       <span className="sr-only">B-Tokens:</span>
-      <span>{balance === null ? "–" : balance}</span>
+      <span className="num">{balance === null ? "–" : balance}</span>
     </span>
   );
 }

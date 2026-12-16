@@ -36,7 +36,7 @@ export default async function PlayPage({
           </Link>
           <span
             className="t-label px-2 py-0.5 rounded"
-            style={{ background: game.accent, color: "#1a0e0a" }}
+            style={{ background: game.accent, color: "#0c1210" }}
           >
             {game.category}
           </span>

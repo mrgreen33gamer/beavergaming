@@ -10,7 +10,7 @@ export default function ResetForm({ token }: { token: string }) {
 
   if (done) {
     return (
-      <div className="max-w-md mx-auto w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-8">
+      <div className="mx-auto w-full max-w-md border border-[var(--border)] bg-[var(--surface)] p-8" style={{ borderRadius: 16 }}>
         <h1 className="t-display-lg text-[var(--crt-green)] mb-3">PASSWORD CHANGED</h1>
         <p className="t-body text-[var(--muted)]">
           You&apos;ve been signed out everywhere else. Sign in with your new password.

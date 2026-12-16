@@ -54,7 +54,7 @@ export default function CategoryCarousel({ label, games }: { label: string; game
     "absolute top-1/2 z-20 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)]/95 text-2xl leading-none text-[var(--foreground)] shadow-lg transition disabled:pointer-events-none disabled:opacity-0 hover:border-[var(--accent)] hover:text-[var(--accent)] sm:flex";
 
   return (
-    <section className="mb-10">
+    <section className="mb-14">
       <div className="mb-3 flex items-baseline justify-between px-1">
         <h2 className="t-display-md flex items-baseline gap-2 text-[var(--accent)]">
           {label}
@@ -104,7 +104,7 @@ export default function CategoryCarousel({ label, games }: { label: string; game
         <div
           ref={scrollRef}
           onScroll={sync}
-          className="no-scrollbar flex snap-x snap-mandatory gap-5 overflow-x-auto scroll-smooth px-1 pb-3"
+          className="no-scrollbar flex snap-x snap-mandatory gap-6 overflow-x-auto scroll-smooth px-1 pb-4"
         >
           {games.map((g) => (
             <div key={g.slug} className="w-60 shrink-0 snap-start sm:w-64">

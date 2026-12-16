@@ -1,12 +1,28 @@
 import { NextResponse } from "next/server";
+import { getCurrentUser } from "@/lib/auth/server";
 import { grantForRequest } from "@/lib/platform/server/grant";
-import { getServerEconomy } from "@/lib/platform/server/getServerEconomy";
+import {
+  getServerAdapter,
+  getServerEconomy,
+  resolveServerPlayerId,
+} from "@/lib/platform/server/getServerEconomy";
+import { clampPlaySeconds, recordRun } from "@/lib/platform/server/standings";
 
 export async function POST(req: Request) {
   try {
-    let body: { gameId?: string; score?: number; runId?: string };
+    let body: {
+      gameId?: string;
+      score?: number;
+      runId?: string;
+      playSeconds?: unknown;
+    };
     try {
-      body = (await req.json()) as { gameId?: string; score?: number; runId?: string };
+      body = (await req.json()) as {
+        gameId?: string;
+        score?: number;
+        runId?: string;
+        playSeconds?: unknown;
+      };
     } catch {
       // Empty or non-JSON body is a malformed request, not a server fault.
       return NextResponse.json({ error: "invalid body" }, { status: 400 });
@@ -16,16 +32,33 @@ export async function POST(req: Request) {
     if (!gameId || !Number.isFinite(score)) {
       return NextResponse.json({ error: "invalid body" }, { status: 400 });
     }
+    const playSeconds = typeof body.playSeconds === "number" ? body.playSeconds : undefined;
+    const runId = typeof body.runId === "string" ? body.runId : undefined;
 
-    // High score tracking is deliberately independent of earning: a guest
-    // still gets a leaderboard, they just do not get paid for it.
+    // The single global high-score key stays for older reads. The board
+    // itself is the per-player record written after the grant.
     const { save } = await getServerEconomy();
     const isRecord = await save.setHighScore(gameId, score);
 
     const outcome = await grantForRequest(gameId, (economy) =>
       economy.applyScore(gameId, score),
-      typeof body.runId === "string" ? body.runId : undefined,
+      runId,
     );
+
+    try {
+      await recordRun(getServerAdapter(), {
+        playerId: await resolveServerPlayerId(),
+        displayName: (await getCurrentUser())?.displayName ?? "",
+        gameId,
+        score,
+        granted: outcome.granted,
+        playSeconds: clampPlaySeconds(playSeconds),
+        runId,
+      });
+    } catch (err) {
+      // Standings are a side record. A failure here must not fail the score.
+      console.error("[standings] recordRun failed", err);
+    }
 
     return NextResponse.json({ ...outcome, isRecord });
   } catch (err) {

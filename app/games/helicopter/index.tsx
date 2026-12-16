@@ -628,7 +628,17 @@ export default function HelicopterGame() {
           if (currentBiome.id !== "space" && s.obstacles.length > 0) {
             const lastObstacle = s.obstacles[s.obstacles.length - 1];
             const lastX = lastObstacle.x;
-            const type = pickObstacleType(currentBiome.id);
+            let type = pickObstacleType(currentBiome.id);
+            // Neon lasers never follow a laser, narrow, or moving pillar.
+            if (
+              currentBiome.id === "neon" &&
+              type === "laser" &&
+              (lastObstacle.type === "laser" ||
+                lastObstacle.type === "narrow" ||
+                lastObstacle.type === "moving")
+            ) {
+              type = "static";
+            }
             // Laser columns need more room before AND after, so the player can
             // read the eye telegraph and time the swap between openings.
             let nextX = lastX + OBSTACLE_SPACING;

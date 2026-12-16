@@ -16,13 +16,13 @@ export default function GameLibrary({ only }: { only?: GameCategory }) {
   if (only) {
     return (
       <>
-        <div className="flex items-baseline justify-between gap-4 mb-6 flex-wrap">
+        <div className="mb-8 flex flex-wrap items-baseline justify-between gap-4">
           <h2 className="t-display-md text-[var(--foreground)]">
             {categories.find((c) => c.id === only)!.label.toUpperCase()}
           </h2>
           <p className="t-body text-[var(--muted)]">{inGenre.length} games</p>
         </div>
-        <div className="grid gap-5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {inGenre.map((g) => (
             <GameTile key={g.slug} game={g} />
           ))}
@@ -33,7 +33,7 @@ export default function GameLibrary({ only }: { only?: GameCategory }) {
 
   return (
     <>
-      <div className="flex items-baseline justify-between gap-4 mb-6 flex-wrap">
+      <div className="mb-8 flex flex-wrap items-baseline justify-between gap-4">
         <h2 className="t-display-md text-[var(--foreground)]">BROWSE BY GENRE</h2>
         <p className="t-body text-[var(--muted)]">
           {games.length} games &middot; {categories.length} categories

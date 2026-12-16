@@ -119,14 +119,14 @@ export type LaserPhase =
 
 // Cycle layout — keep these aligned with the comment in constants.ts.
 const PHASE_BOUNDARIES = {
-  charge_upper: 0.06,
-  burst_upper:  0.14,
-  thin_upper:   0.22,
-  off_mid:      0.44,
-  charge_lower: 0.50,
-  burst_lower:  0.58,
-  thin_lower:   0.66,
-  off_end:      0.88,
+  charge_upper: 0.04,
+  burst_upper:  0.22,
+  thin_upper:   0.28,
+  off_mid:      0.40,
+  charge_lower: 0.54,
+  burst_lower:  0.72,
+  thin_lower:   0.78,
+  off_end:      0.90,
 } as const;
 
 export function laserPhase(movePhase: number): LaserPhase {

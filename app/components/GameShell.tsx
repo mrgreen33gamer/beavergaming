@@ -84,32 +84,31 @@ export default function GameShell({ meta, accent, children }: GameShellProps) {
     }
   }, []);
 
+  const shellBtn =
+    "t-body min-h-11 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 text-[var(--foreground)]";
+
   return (
     <div ref={containerRef} className="relative">
       <div className="relative mb-2 flex items-center justify-end gap-2">
         <EarningsHud gameId={meta.id} />
         {canPause && (
-          <button
-            onClick={pause}
-            aria-label="Pause game"
-            className="pixel-edge t-body px-3 py-1 rounded bg-[var(--surface-2)]"
-          >
-            ⏸ Pause
+          <button onClick={pause} aria-label="Pause game" className={shellBtn}>
+            Pause
           </button>
         )}
         <button
           onClick={() => setMutedValue(!muted)}
           aria-label={muted ? "Unmute audio" : "Mute audio"}
-          className="pixel-edge t-body px-3 py-1 rounded bg-[var(--surface-2)]"
+          className={shellBtn}
         >
-          {muted ? "🔇 Muted" : "🔊 Sound"}
+          {muted ? "Muted" : "Sound"}
         </button>
         <button
           onClick={toggleFullscreen}
           aria-label="Toggle fullscreen"
-          className="pixel-edge t-body px-3 py-1 rounded bg-[var(--surface-2)]"
+          className={shellBtn}
         >
-          ⛶ Fullscreen
+          Full
         </button>
       </div>
 
@@ -118,19 +117,19 @@ export default function GameShell({ meta, accent, children }: GameShellProps) {
       </div>
 
       {paused && (
-        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/85 rounded-lg">
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center rounded-xl bg-black/85">
           <h2
             className="t-display-lg mb-4"
             style={{ color: accent }}
           >
-            PAUSED
+            Paused
           </h2>
           <button
             onClick={resume}
             aria-label="Resume game"
-            className="pixel-edge t-display-sm px-5 py-2 rounded bg-[var(--crt-green)] text-[var(--background)]"
+            className="t-display-sm min-h-11 rounded-xl bg-[var(--crt-green)] px-5 text-[var(--background)]"
           >
-            RESUME
+            Resume
           </button>
           <p className="t-body mt-3 text-[var(--muted)]">
             Esc to resume

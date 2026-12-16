@@ -19,38 +19,34 @@ export default function Home() {
         <section className="hero-band border-b border-[var(--border)]">
           <div className="mx-auto grid max-w-6xl gap-10 px-6 py-14 sm:py-20 lg:grid-cols-5 lg:items-center">
             <div className="lg:col-span-3">
-              <p className="t-label mb-4 inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-[var(--crt-green)]">
-                <span className="flicker" aria-hidden="true">
-                  ●
-                </span>
-                {games.length} games · free forever
+              <p className="t-label mb-4 inline-flex items-center rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-[var(--muted)]">
+                {games.length} games · free
               </p>
 
               <h2 className="t-display-hero mb-5 text-[var(--foreground)]">
-                PLAY INSTANTLY.
+                Play in the browser.
                 <br />
-                <span className="text-[var(--accent)]">NO DOWNLOADS.</span>
+                <span className="text-[var(--accent)]">Nothing to install.</span>
               </h2>
 
               <p className="t-body-lg mb-8 max-w-xl text-[var(--muted)]">
                 {/* Explicit {" "} — JSX drops the space between an expression
                     and text that begins a line, which renders "43browser". */}
                 {games.length}{" "}
-                browser games, ready when you are. No installs, no paywalls, no
-                account required — press play and you&apos;re in.
+                browser games, ready when you are. No installs, no paywalls, and
+                an account is optional.
               </p>
 
               <div className="flex flex-wrap items-center gap-4">
                 <Link
                   href={`/play/${featured.slug}`}
-                  className="cta t-display-sm rounded-lg px-8 py-4 text-[var(--background)]"
-                  style={{ background: featured.accent }}
+                  className="cta t-body inline-flex min-h-11 items-center rounded-xl bg-[var(--accent)] px-6 text-[#0c1210]"
                 >
-                  ▶ PLAY {featured.title.toUpperCase()}
+                  Play {featured.title}
                 </Link>
                 <Link
                   href="/genre/arcade"
-                  className="t-body rounded-lg border border-[var(--border)] px-6 py-4 text-[var(--foreground)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                  className="t-body inline-flex min-h-11 items-center rounded-xl border border-[var(--border)] px-6 text-[var(--foreground)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
                 >
                   Browse the library
                 </Link>
@@ -63,7 +59,7 @@ export default function Home() {
                 href={`/play/${featured.slug}`}
                 className="game-tile group block overflow-hidden rounded-xl bg-[var(--surface-2)]"
               >
-                <div className="crt relative aspect-video overflow-hidden">
+                <div className="relative aspect-video overflow-hidden">
                   {featuredArt ? (
                     <Image
                       src={`/game-cards/${featuredArt}`}
@@ -82,13 +78,13 @@ export default function Home() {
                       size="hero"
                     />
                   )}
-                  <span className="t-label absolute left-3 top-3 rounded bg-[var(--crt-green)] px-2 py-0.5 text-[#1a0e0a]">
+                  <span className="t-label absolute left-3 top-3 rounded bg-[var(--crt-green)] px-2 py-0.5 text-[#0c1210]">
                     Featured
                   </span>
                 </div>
                 <div className="p-5">
                   <h3 className="t-display-sm text-[var(--foreground)]">
-                    {featured.title.toUpperCase()}
+                    {featured.title}
                   </h3>
                   <p className="t-caption mt-2 text-[var(--muted)]">{featured.blurb}</p>
                 </div>
@@ -106,7 +102,7 @@ export default function Home() {
                 { k: "0", v: "paywalls" },
               ].map((s) => (
                 <div key={s.v} className="py-5 text-center">
-                  <dt className="t-display-md text-[var(--accent)]">{s.k}</dt>
+                  <dt className="t-display-md num text-[var(--accent)]">{s.k}</dt>
                   <dd className="t-caption mt-1 text-[var(--muted)]">{s.v}</dd>
                 </div>
               ))}
@@ -117,17 +113,16 @@ export default function Home() {
         <div className="mx-auto max-w-6xl px-6 py-12">
           <GameLibrary />
 
-          <section className="mt-16 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-8 text-center">
-            <h2 className="t-display-md mb-3 text-[var(--foreground)]">KEEP YOUR TOKENS</h2>
+          <section className="mt-16 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-8 text-center">
+            <h2 className="t-display-md mb-3 text-[var(--foreground)]">Keep your tokens.</h2>
             <p className="t-body mx-auto mb-6 max-w-lg text-[var(--muted)]">
-              You earn B-Tokens as you play. Make a free account and they follow you to
-              any device — or keep playing as a guest, entirely up to you.
+              You earn B-Tokens as you play. A free account takes them to any device.
             </p>
             <Link
               href="/register"
-              className="cta t-display-sm inline-block rounded-lg bg-[var(--accent)] px-7 py-3.5 text-[var(--background)]"
+              className="cta t-body inline-flex min-h-11 items-center rounded-xl bg-[var(--accent)] px-6 text-[#0c1210]"
             >
-              CREATE FREE ACCOUNT
+              Create a free account
             </Link>
           </section>
         </div>

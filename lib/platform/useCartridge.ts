@@ -54,8 +54,9 @@ async function postScore(
   gameId: string,
   score: number,
   runId: string,
+  playSeconds: number,
 ): Promise<GrantResponse | null> {
-  const body = JSON.stringify({ gameId, score, runId });
+  const body = JSON.stringify({ gameId, score, runId, playSeconds });
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const res = await fetch("/api/economy/score", {
@@ -134,6 +135,10 @@ export function useCartridge(gameId: string): UseCartridgeResult {
   const pendingScore = useRef<number | null>(null);
   /** Shared by the fetch and the unload beacon so a retry is not paid twice. */
   const pendingRunId = useRef<string | null>(null);
+  /** Duration already measured for this run. The beacon must reuse it. */
+  const pendingPlaySeconds = useRef(0);
+  /** Set on mount. reportScore advances it so the next run starts from now. */
+  const sessionMark = useRef(0);
 
   const { economy, save } = useMemo(() => {
     const storage = getStorage();
@@ -146,6 +151,10 @@ export function useCartridge(gameId: string): UseCartridgeResult {
   const publishBalance = useCallback((b: number) => {
     setBalance(b);
     notifyBalanceChanged(b);
+  }, []);
+
+  useEffect(() => {
+    sessionMark.current = Date.now();
   }, []);
 
   useEffect(() => {
@@ -170,6 +179,7 @@ export function useCartridge(gameId: string): UseCartridgeResult {
     const flush = () => {
       const score = pendingScore.current;
       const runId = pendingRunId.current;
+      const playSeconds = pendingPlaySeconds.current;
       if (score === null || runId === null) return;
       if (typeof navigator.sendBeacon !== "function") return;
       pendingScore.current = null;
@@ -177,7 +187,7 @@ export function useCartridge(gameId: string): UseCartridgeResult {
       // goes away, which fetch is not guaranteed to be.
       navigator.sendBeacon(
         "/api/economy/score",
-        new Blob([JSON.stringify({ gameId, score, runId })], {
+        new Blob([JSON.stringify({ gameId, score, runId, playSeconds })], {
           type: "application/json",
         }),
       );
@@ -209,10 +219,14 @@ export function useCartridge(gameId: string): UseCartridgeResult {
   const reportScore = useCallback(
     (score: number) => {
       const runId = crypto.randomUUID();
+      if (sessionMark.current === 0) sessionMark.current = Date.now();
+      const playSeconds = Math.floor((Date.now() - sessionMark.current) / 1000);
+      sessionMark.current = Date.now();
       pendingScore.current = score;
       pendingRunId.current = runId;
+      pendingPlaySeconds.current = playSeconds;
       void (async () => {
-        const remote = await postScore(gameId, score, runId);
+        const remote = await postScore(gameId, score, runId, playSeconds);
         if (remote) {
           pendingScore.current = null;
           if (remote.isRecord) setHighScore(score);
