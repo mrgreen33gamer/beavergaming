@@ -3,7 +3,11 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { subscribeAward, type Award } from "@/lib/platform/awardBus";
+import { subscribeBalance } from "@/lib/platform/balanceBus";
 import CoinMark from "./CoinMark";
+
+const lodgeControl =
+  "t-body inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--beam-edge)] bg-[var(--surface)] px-3 text-[var(--foreground)]";
 
 interface Summary {
   signedIn: boolean;
@@ -27,6 +31,7 @@ interface Summary {
  */
 export default function EarningsHud({ gameId }: { gameId: string }) {
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [balance, setBalance] = useState<number | null>(null);
   const [sessionEarned, setSessionEarned] = useState(0);
   const [toast, setToast] = useState<Award | null>(null);
   const [open, setOpen] = useState(false);
@@ -40,16 +45,23 @@ export default function EarningsHud({ gameId }: { gameId: string }) {
         });
         if (!res.ok) return;
         const data = (await res.json()) as Summary;
-        if (active) setSummary(data);
+        if (!active) return;
+        setSummary(data);
+        if (typeof data.balance === "number") setBalance(data.balance);
       } catch {
         // Decoration — never break a game over a failed panel fetch.
       }
     };
     void load();
 
+    const unsubscribeBalance = subscribeBalance((next) => {
+      if (active) setBalance(next);
+    });
+
     const unsubscribe = subscribeAward((award) => {
       if (!active || award.gameId !== gameId) return;
       if (award.granted > 0) setSessionEarned((n) => n + award.granted);
+      if (typeof award.balance === "number") setBalance(award.balance);
       setToast(award);
       void load();
       window.setTimeout(() => {
@@ -62,6 +74,7 @@ export default function EarningsHud({ gameId }: { gameId: string }) {
       // in-flight fetch and the toast timer from setting state after unmount.
       active = false;
       unsubscribe();
+      unsubscribeBalance();
     };
   }, [gameId]);
 
@@ -102,11 +115,12 @@ export default function EarningsHud({ gameId }: { gameId: string }) {
       <div className="relative flex flex-col items-end gap-1">
         <div className="flex items-center gap-2">
           <span
-            className="t-caption inline-flex items-center gap-1.5"
+            aria-label={balance === null ? "Loading B-Token balance" : `${balance} B-Tokens`}
+            className={`${lodgeControl} gap-1.5`}
             style={{ color: "var(--coin)" }}
           >
             <CoinMark />
-            {summary && <span className="num">{summary.balance}</span>}
+            <span className="num">{balance === null ? "–" : balance}</span>
             {sessionEarned > 0 && (
               <span className="num text-[var(--crt-green)]">+{sessionEarned}</span>
             )}
@@ -115,7 +129,7 @@ export default function EarningsHud({ gameId }: { gameId: string }) {
             type="button"
             onClick={() => setOpen((v) => !v)}
             aria-expanded={open}
-            className="t-body min-h-11 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 text-[var(--foreground)]"
+            className={lodgeControl}
           >
             Details
           </button>
@@ -140,16 +154,6 @@ export default function EarningsHud({ gameId }: { gameId: string }) {
                   <div className="flex justify-between gap-3">
                     <dt className="t-caption text-[var(--muted)]">This session</dt>
                     <dd className="t-body num text-[var(--crt-green)]">+{sessionEarned}</dd>
-                  </div>
-                  <div className="flex justify-between gap-3">
-                    <dt className="t-caption text-[var(--muted)]">Balance</dt>
-                    <dd
-                      className="t-body flex items-center gap-1.5"
-                      style={{ color: "var(--coin)" }}
-                    >
-                      <CoinMark />
-                      <span className="num">{summary.balance}</span>
-                    </dd>
                   </div>
                   <div className="flex justify-between gap-3">
                     <dt className="t-caption text-[var(--muted)]">Rank</dt>

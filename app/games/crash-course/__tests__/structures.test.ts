@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { anchorToTerrain, type PileItem } from "../structures";
+import { anchorToTerrain, buildTrackStructures, type PileItem } from "../structures";
 import { heightAt, type TerrainParams } from "../engine/terrainSampler";
 
 const FLAT: TerrainParams = { seed: 1, amplitude: 0, frequency: 0.03 };
@@ -20,6 +20,15 @@ describe("anchorToTerrain", () => {
     expect(out[0].position[0]).toBe(5);
     expect(out[0].position[2]).toBe(-12);
     expect(out[0].position[1]).toBeCloseTo(1.0 + heightAt(HILLS, 5, -12));
+  });
+
+  it("leaves a vertical gap between stacked tower pieces", () => {
+    const column = buildTrackStructures().filter(
+      (item) => item.position[0] === 9 && item.position[2] === -10,
+    );
+    expect(column.length).toBeGreaterThan(1);
+    // Crate height is 1.6; stacked faces must not spawn flush.
+    expect(column[1].position[1] - column[0].position[1]).toBeCloseTo(1.62);
   });
 
   it("preserves kind and drift and does not mutate the input", () => {

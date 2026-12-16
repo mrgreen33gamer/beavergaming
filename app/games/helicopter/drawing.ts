@@ -29,8 +29,32 @@ function skyGradient(ctx: CanvasRenderingContext2D, biome: Biome): CanvasGradien
   return g;
 }
 
+// Slower than near mountains (0.5), far mountains (0.2), and the tornado (0.18).
+const DECOR_PARALLAX = 0.12;
+const SUN_PARALLAX = 0.035;
+const LAVA_PARALLAX = 0.05;
+
+// Anchor minus parallax travel, plus the neighbouring tiles so a sprite
+// straddling the seam stays visible. Storm shelves are wider than the screen,
+// so they repeat on a longer period than the other signatures.
+function wrappedXs(
+  anchor: number,
+  scroll: number,
+  period: number,
+  padLeft: number,
+  padRight: number,
+): number[] {
+  const moved = anchor - scroll * DECOR_PARALLAX;
+  const m = ((moved % period) + period) % period;
+  const xs: number[] = [];
+  for (const x of [m - period, m, m + period]) {
+    if (x + padRight >= 0 && x - padLeft <= WIDTH) xs.push(x);
+  }
+  return xs;
+}
+
 // ===== Background / sky =====
-export function drawBackground(ctx: CanvasRenderingContext2D, biome: Biome, frame = 0) {
+export function drawBackground(ctx: CanvasRenderingContext2D, biome: Biome, frame = 0, scroll = 0) {
   ctx.fillStyle = skyGradient(ctx, biome);
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
@@ -40,9 +64,11 @@ export function drawBackground(ctx: CanvasRenderingContext2D, biome: Biome, fram
     ctx.beginPath();
     const teeth: Array<[number, number]> = [[36, 48], [140, 72], [300, 40], [470, 80], [650, 54]];
     for (const [x, h] of teeth) {
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x + 14, h);
-      ctx.lineTo(x + 28, 0);
+      for (const sx of wrappedXs(x, scroll, WIDTH, 0, 28)) {
+        ctx.moveTo(sx, 0);
+        ctx.lineTo(sx + 14, h);
+        ctx.lineTo(sx + 28, 0);
+      }
     }
     ctx.fill();
     return;
@@ -55,13 +81,15 @@ export function drawBackground(ctx: CanvasRenderingContext2D, biome: Biome, fram
     for (let i = 0; i < 3; i++) {
       const x = 500 + i * 78;
       const w = 34;
-      ctx.beginPath();
-      ctx.moveTo(x, 64);
-      ctx.lineTo(x + w, 64);
-      ctx.lineTo(x + w + 36, HEIGHT);
-      ctx.lineTo(x - 18, HEIGHT);
-      ctx.closePath();
-      ctx.fill();
+      for (const sx of wrappedXs(x, scroll, WIDTH, 18, w + 36)) {
+        ctx.beginPath();
+        ctx.moveTo(sx, 64);
+        ctx.lineTo(sx + w, 64);
+        ctx.lineTo(sx + w + 36, HEIGHT);
+        ctx.lineTo(sx - 18, HEIGHT);
+        ctx.closePath();
+        ctx.fill();
+      }
     }
     ctx.restore();
     return;
@@ -91,18 +119,19 @@ export function drawBackground(ctx: CanvasRenderingContext2D, biome: Biome, fram
   }
 
   if (biome.id === "storm") {
-    ctx.fillStyle = "rgba(18, 18, 30, 0.42)";
-    ctx.beginPath();
-    ctx.ellipse(180, HEIGHT - 46, 230, 26, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "rgba(32, 32, 48, 0.34)";
-    ctx.beginPath();
-    ctx.ellipse(470, HEIGHT - 34, 260, 22, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "rgba(14, 14, 24, 0.38)";
-    ctx.beginPath();
-    ctx.ellipse(660, HEIGHT - 52, 170, 18, 0, 0, Math.PI * 2);
-    ctx.fill();
+    const dust: Array<[number, number, number, number, string]> = [
+      [180, HEIGHT - 46, 230, 26, "rgba(18, 18, 30, 0.42)"],
+      [470, HEIGHT - 34, 260, 22, "rgba(32, 32, 48, 0.34)"],
+      [660, HEIGHT - 52, 170, 18, "rgba(14, 14, 24, 0.38)"],
+    ];
+    for (const [cx, cy, rx, ry, color] of dust) {
+      ctx.fillStyle = color;
+      for (const x of wrappedXs(cx, scroll, 900, rx, rx)) {
+        ctx.beginPath();
+        ctx.ellipse(x, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
     return;
   }
 
@@ -111,6 +140,12 @@ export function drawBackground(ctx: CanvasRenderingContext2D, biome: Biome, fram
     ctx.fillRect(0, HEIGHT - 36, WIDTH, 18);
     ctx.fillStyle = "rgba(255, 90, 20, 0.24)";
     ctx.fillRect(0, HEIGHT - 18, WIDTH, 18);
+    const pitch = 100;
+    const drift = ((scroll * LAVA_PARALLAX) % pitch + pitch) % pitch;
+    ctx.fillStyle = "rgba(255, 210, 120, 0.28)";
+    for (let x = -drift; x < WIDTH; x += pitch) {
+      ctx.fillRect(x, HEIGHT - 16, 28, 8);
+    }
     return;
   }
 
@@ -128,25 +163,28 @@ export function drawBackground(ctx: CanvasRenderingContext2D, biome: Biome, fram
     for (let i = 0; i < skyline.length; i++) {
       const [bx, bw, bh] = skyline[i];
       ctx.fillStyle = i % 2 === 0 ? biome.mountainFar : biome.mountainNear;
-      ctx.fillRect(bx, HEIGHT - bh, bw, bh);
+      for (const x of wrappedXs(bx, scroll, WIDTH, 0, bw)) {
+        ctx.fillRect(x, HEIGHT - bh, bw, bh);
+      }
     }
     return;
   }
 
   if (biome.id === "space") {
-    const cx = 700;
     const cy = 56;
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(cx, cy, 20, 0.55 * Math.PI, 1.65 * Math.PI);
-    ctx.fillStyle = "rgba(245, 232, 208, 0.14)";
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(cx, cy, 22, 0.45 * Math.PI, 1.75 * Math.PI);
-    ctx.strokeStyle = "rgba(245, 232, 208, 0.55)";
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-    ctx.restore();
+    for (const cx of wrappedXs(700, scroll, WIDTH, 24, 24)) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, 20, 0.55 * Math.PI, 1.65 * Math.PI);
+      ctx.fillStyle = "rgba(245, 232, 208, 0.14)";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(cx, cy, 22, 0.45 * Math.PI, 1.75 * Math.PI);
+      ctx.strokeStyle = "rgba(245, 232, 208, 0.55)";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 }
 
@@ -185,17 +223,25 @@ export function drawStars(
   ctx.globalAlpha = 1;
 }
 
-export function drawSun(ctx: CanvasRenderingContext2D, biome: Biome) {
+export function drawSun(ctx: CanvasRenderingContext2D, biome: Biome, scroll = 0) {
   if (!biome.hasSun || !biome.sunColor) return;
+  const sunColor = biome.sunColor;
   // Cheap soft halo — no radial gradient (expensive when recreated each frame)
-  ctx.fillStyle = "rgba(255, 208, 96, 0.18)";
-  ctx.beginPath();
-  ctx.arc(620, 110, 52, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = biome.sunColor;
-  ctx.beginPath();
-  ctx.arc(620, 110, 20, 0, Math.PI * 2);
-  ctx.fill();
+  const period = WIDTH + 160;
+  const moved = 620 - scroll * SUN_PARALLAX;
+  const m = ((moved % period) + period) % period;
+  const y = 110;
+  for (const cx of [m - period, m, m + period]) {
+    if (cx + 52 < 0 || cx - 52 > WIDTH) continue;
+    ctx.fillStyle = "rgba(255, 208, 96, 0.18)";
+    ctx.beginPath();
+    ctx.arc(cx, y, 52, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = sunColor;
+    ctx.beginPath();
+    ctx.arc(cx, y, 20, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
 export function drawRain(ctx: CanvasRenderingContext2D, rain: RainDrop[]) {

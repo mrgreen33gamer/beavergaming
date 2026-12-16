@@ -85,11 +85,11 @@ export default function GameShell({ meta, accent, children }: GameShellProps) {
   }, []);
 
   const shellBtn =
-    "t-body min-h-11 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 text-[var(--foreground)]";
+    "t-body inline-flex min-h-11 items-center rounded-xl border-2 border-[var(--beam-edge)] bg-[var(--surface)] px-3 text-[var(--foreground)]";
 
   return (
     <div ref={containerRef} className="relative">
-      <div className="relative mb-2 flex items-center justify-end gap-2">
+      <div className="relative mb-2 flex flex-wrap items-center justify-end gap-2">
         <EarningsHud gameId={meta.id} />
         {canPause && (
           <button onClick={pause} aria-label="Pause game" className={shellBtn}>
@@ -108,7 +108,7 @@ export default function GameShell({ meta, accent, children }: GameShellProps) {
           aria-label="Toggle fullscreen"
           className={shellBtn}
         >
-          Full
+          Fullscreen
         </button>
       </div>
 

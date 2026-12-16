@@ -109,10 +109,9 @@ export default function HelicopterGame() {
     };
   }, []);
 
-  // Register the music service worker so once a track has played online, it
-  // remains available offline on subsequent visits. No upfront preload — each
-  // track streams when its biome arrives. Failures are silent (offline cache
-  // simply unavailable on this device).
+  // Replace the old music service worker. That worker answered /music/*
+  // itself and silenced playback. This one only deletes those caches.
+  // Each biome track streams from the network when that stage starts.
   useEffect(() => {
     if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => { /* ignore */ });
@@ -246,6 +245,7 @@ export default function HelicopterGame() {
     // Storm tornado parallax bg
     tornadoX: WIDTH * 0.7,
     tornadoPhase: 0,
+    sceneryScroll: 0,
     lastScrapeAt: 0,
     lastNearMissAt: 0,
     // Biome tracking
@@ -366,6 +366,7 @@ export default function HelicopterGame() {
       nextLightningAt: 0,
       tornadoX: WIDTH * (0.5 + Math.random() * 0.5),
       tornadoPhase: Math.random() * Math.PI * 2,
+      sceneryScroll: 0,
       lastScrapeAt: 0,
       lastNearMissAt: 0,
       biomeIdx: 0,
@@ -752,6 +753,7 @@ export default function HelicopterGame() {
         }
 
         // ---- Scroll mountains ----
+        s.sceneryScroll += effSpeed;
         for (const m of s.farMountains) m.x -= effSpeed * 0.2;
         for (const m of s.nearMountains) m.x -= effSpeed * 0.5;
         for (const m of s.farMountains) {
@@ -1115,8 +1117,8 @@ export default function HelicopterGame() {
       ctx.save();
       ctx.translate(shakeX, shakeY);
 
-      drawBackground(ctx, currentBiome, frame);
-      drawSun(ctx, currentBiome);
+      drawBackground(ctx, currentBiome, frame, s.sceneryScroll);
+      drawSun(ctx, currentBiome, s.sceneryScroll);
       drawStars(ctx, s.stars, currentBiome, frame);
       // Space warp streaks every other frame (decorative only)
       if (currentBiome.id === "space" && (frame & 1) === 0) drawSpaceWarp(ctx, frame);

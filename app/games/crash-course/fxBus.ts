@@ -28,6 +28,9 @@ export const fxBus: FxBus = {
   shake: 0,
   lastSpawn: 0,
   triggerImpact(x, y, z, strength) {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z) || !Number.isFinite(strength)) {
+      return;
+    }
     const s = Math.max(0, Math.min(1, strength));
     this.addShake(s * 0.6);
     const now = performance.now();
@@ -36,7 +39,9 @@ export const fxBus: FxBus = {
     this.spawn?.(x, y, z, s);
   },
   addShake(amount) {
-    this.shake = Math.min(1, this.shake + amount);
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    const base = Number.isFinite(this.shake) ? this.shake : 0;
+    this.shake = Math.min(1, base + amount);
   },
   reset() {
     this.shake = 0;

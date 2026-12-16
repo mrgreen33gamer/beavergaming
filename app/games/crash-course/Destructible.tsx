@@ -4,7 +4,13 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { RoundedBox } from "@react-three/drei";
-import { RigidBody, CuboidCollider, type RapierRigidBody } from "@react-three/rapier";
+import {
+  RigidBody,
+  CuboidCollider,
+  type RapierRigidBody,
+  type CollisionEnterPayload,
+  type ContactForcePayload,
+} from "@react-three/rapier";
 import { PROP_COLOR, IMPACT } from "./config";
 import { fxBus } from "./fxBus";
 import { debrisBus } from "./debrisBus";
@@ -27,6 +33,16 @@ const SIZE: Record<PropKind, [number, number, number]> = {
 
 // Styrofoam-light props fling away on contact; the "car" props stay heavy
 // enough to actually dent you.
+const ROT_FREE: [boolean, boolean, boolean] = [true, true, true];
+const ROT_LOCKED: [boolean, boolean, boolean] = [false, false, false];
+
+function contactShouldRelease(other: CollisionEnterPayload["other"]): boolean {
+  const fromObject = other.rigidBodyObject?.userData as { player?: boolean; live?: boolean } | undefined;
+  const fromBody = other.rigidBody?.userData as { player?: boolean; live?: boolean } | undefined;
+  const data = fromObject ?? fromBody;
+  return Boolean(data?.player || data?.live);
+}
+
 const DENSITY: Record<PropKind, number> = {
   crate: 0.1,
   box: 0.12,
@@ -64,6 +80,11 @@ export default function Destructible({
   const body = useRef<RapierRigidBody>(null);
   const destroyed = useRef(false);
   const flash = useRef(0);
+  // Drift cars stay live. Everything else is asleep, weightless, and
+  // rotation-locked until the player (or a piece that player already woke)
+  // actually touches it — a slope must not topple a tower during the run-up.
+  const released = useRef(Boolean(drift));
+  const meta = useRef({ smashable: true, live: Boolean(drift) }).current;
   const size = SIZE[kind];
   const half: [number, number, number] = [size[0] / 2, size[1] / 2, size[2] / 2];
   const baseEmissive = kind === "gold" ? 0.4 : 0;
@@ -80,13 +101,45 @@ export default function Destructible({
   }, [kind, baseEmissive]);
   useEffect(() => () => material.dispose(), [material]);
 
+  useEffect(() => {
+    const b = body.current;
+    if (!b || drift) return;
+    b.setGravityScale(0, true);
+    b.setEnabledRotations(false, false, false, true);
+    b.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    b.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    b.sleep();
+  }, [drift]);
+
+  const releaseBody = (b: RapierRigidBody) => {
+    if (released.current) return;
+    released.current = true;
+    meta.live = true;
+    b.setGravityScale(1, true);
+    b.setEnabledRotations(true, true, true, true);
+    b.wakeUp();
+  };
+
+  const maybeRelease = (other: CollisionEnterPayload["other"]) => {
+    if (!contactShouldRelease(other)) return;
+    const b = body.current;
+    if (b) releaseBody(b);
+  };
+
   useFrame(() => {
-    if (drift && !destroyed.current) {
-      const b = body.current;
-      if (b) {
-        const v = b.linvel();
-        b.setLinvel({ x: drift[0], y: v.y, z: drift[1] }, true);
-      }
+    const b = body.current;
+    if (drift && b && !destroyed.current) {
+      const v = b.linvel();
+      const y = Number.isFinite(v.y) ? v.y : 0;
+      b.setLinvel({ x: drift[0], y, z: drift[1] }, true);
+    } else if (b && !released.current && !b.isSleeping()) {
+      // Slope or stack contacts wake a body on their own. Put it back
+      // until a real hit releases it, so the solver cannot walk the tower.
+      b.setGravityScale(0, true);
+      b.setEnabledRotations(false, false, false, true);
+      b.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      b.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      b.sleep();
     }
     if (flash.current > 0) {
       flash.current = Math.max(0, flash.current - 0.055);
@@ -104,8 +157,13 @@ export default function Destructible({
       restitution={0.05}
       linearDamping={0.4}
       angularDamping={0.6}
-      userData={{ smashable: true }}
-      onContactForce={(payload) => {
+      gravityScale={drift ? 1 : 0}
+      enabledRotations={drift ? ROT_FREE : ROT_LOCKED}
+      canSleep
+      userData={meta}
+      onCollisionEnter={(payload) => maybeRelease(payload.other)}
+      onContactForce={(payload: ContactForcePayload) => {
+        maybeRelease(payload.other);
         if (destroyed.current || performance.now() < armedAt) return;
         if (payload.totalForceMagnitude < IMPACT.destroyForce) return;
         destroyed.current = true;

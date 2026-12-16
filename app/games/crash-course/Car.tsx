@@ -20,7 +20,7 @@ import { ModelBoundary } from "./Model";
 import { VehicleModel, type VehicleApi } from "./Vehicle";
 import { CAR_MODEL, MODEL_YAW } from "./models";
 import { initialNitrous, spendNitrous, nitrousActive, initialDamage, applyDamage } from "./scoring";
-import { isBelowKillPlane } from "./engine/physicsSafety";
+import { clampSpeed, isBelowKillPlane, isFiniteVec, sanitizeVec } from "./engine/physicsSafety";
 import { heightAt, normalAt, type TerrainParams } from "./engine/terrainSampler";
 import type { Phase, RunHud } from "./index";
 
@@ -45,6 +45,8 @@ const _tq = new THREE.Quaternion();
 
 const CAR_GROUPS = interactionGroups(1, [0]);
 const WHEEL_RADIUS = 0.4;
+const PLAYER_BODY = { player: true };
+const ZERO_VEL = { x: 0, y: 0, z: 0 };
 
 export interface CarProps {
   phase: Phase;
@@ -80,6 +82,13 @@ export default function Car({ phase, hud, onEnterCrash, armedAt, terrain, car, p
   // its (x, z), not at a fixed world Y. On Downtown (amplitude 0) heightAt
   // is always 0, so this equals spawn[1] exactly — behavior-preserving.
   const spawnY = heightAt(terrain, spawn[0], spawn[2]) + spawn[1];
+  // Last pose that was safe to hand to the camera. A Rapier blow-up writes
+  // NaN into the body; restoring the spawn instead of this pose, or letting
+  // the NaN reach lookAt, clears the canvas black.
+  const lastPose = useRef({
+    x: spawn[0], y: spawnY, z: spawn[2],
+    qx: 0, qy: 0, qz: 0, qw: 1,
+  });
 
   useEffect(() => {
     body.current?.setEnabledRotations(false, true, false, true);
@@ -123,15 +132,37 @@ export default function Car({ phase, hud, onEnterCrash, armedAt, terrain, car, p
     if (!b) return;
     const dt = Math.min(delta, 1 / 30);
     const now = performance.now();
-    const t = b.translation();
 
-    if (!Number.isFinite(t.x) || !Number.isFinite(t.y) || !Number.isFinite(t.z)) {
-      b.setTranslation({ x: spawn[0], y: spawnY, z: spawn[2] }, true);
-      b.setLinvel({ x: 0, y: 0, z: 0 }, true);
-      b.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    // Sanitize the body before anything reads it for the camera. Translation
+    // that isn't finite is restored to the last finite pose and the velocity
+    // is zeroed; a finite pose still gets its velocity clamped.
+    const rawT = b.translation();
+    const rawR = b.rotation();
+    const rotationOk =
+      Number.isFinite(rawR.x) && Number.isFinite(rawR.y) &&
+      Number.isFinite(rawR.z) && Number.isFinite(rawR.w);
+    if (!isFiniteVec(rawT) || !rotationOk) {
+      const p = lastPose.current;
+      b.setTranslation({ x: p.x, y: p.y, z: p.z }, true);
+      b.setRotation({ x: p.qx, y: p.qy, z: p.qz, w: p.qw }, true);
+      b.setLinvel(ZERO_VEL, true);
+      b.setAngvel(ZERO_VEL, true);
       speed.current = 0;
-      return;
+    } else {
+      lastPose.current = {
+        x: rawT.x, y: rawT.y, z: rawT.z,
+        qx: rawR.x, qy: rawR.y, qz: rawR.z, qw: rawR.w,
+      };
+      const rawV = b.linvel();
+      const safeV = clampSpeed(sanitizeVec({ x: rawV.x, y: rawV.y, z: rawV.z }, ZERO_VEL));
+      if (safeV.x !== rawV.x || safeV.y !== rawV.y || safeV.z !== rawV.z) b.setLinvel(safeV, true);
+      const rawA = b.angvel();
+      const safeA = clampSpeed(sanitizeVec({ x: rawA.x, y: rawA.y, z: rawA.z }, ZERO_VEL));
+      if (safeA.x !== rawA.x || safeA.y !== rawA.y || safeA.z !== rawA.z) b.setAngvel(safeA, true);
     }
+    if (!Number.isFinite(speed.current)) speed.current = 0;
+
+    const t = b.translation();
 
     if (isBelowKillPlane(t.y) && !crashed.current) {
       crashed.current = true;
@@ -207,15 +238,49 @@ export default function Car({ phase, hud, onEnterCrash, armedAt, terrain, car, p
     vehicle.current?.spinWheels((forwardSpeed * dt) / WHEEL_RADIUS);
 
     _cam.set(t.x - _fwd.x * 12, t.y + 6, t.z - _fwd.z * 12);
-    const k = 1 - Math.pow(0.0015, dt);
-    state.camera.position.lerp(_cam, k);
-    state.camera.lookAt(t.x + _fwd.x * 3, t.y + 1, t.z + _fwd.z * 3);
+    const lookX = t.x + _fwd.x * 3;
+    const lookY = t.y + 1;
+    const lookZ = t.z + _fwd.z * 3;
+    const aimOk =
+      Number.isFinite(t.x) && Number.isFinite(t.y) && Number.isFinite(t.z) &&
+      Number.isFinite(_fwd.x) && Number.isFinite(_fwd.y) && Number.isFinite(_fwd.z) &&
+      Number.isFinite(_cam.x) && Number.isFinite(_cam.y) && Number.isFinite(_cam.z) &&
+      Number.isFinite(lookX) && Number.isFinite(lookY) && Number.isFinite(lookZ);
+    // A previous NaN lookAt poisons the camera quaternion permanently, and a
+    // later finite lookAt does not recover it. Snap back before aiming.
+    if (
+      !Number.isFinite(state.camera.position.x) ||
+      !Number.isFinite(state.camera.position.y) ||
+      !Number.isFinite(state.camera.position.z) ||
+      !Number.isFinite(state.camera.quaternion.x)
+    ) {
+      const p = lastPose.current;
+      state.camera.position.set(p.x, p.y + 6, p.z + 12);
+      state.camera.quaternion.set(0, 0, 0, 1);
+      state.camera.up.set(0, 1, 0);
+    }
+    if (aimOk) {
+      const k = 1 - Math.pow(0.0015, dt);
+      state.camera.position.lerp(_cam, k);
+      state.camera.lookAt(lookX, lookY, lookZ);
+    }
 
-    if (fxBus.shake > 0.001) {
-      const s = fxBus.shake;
-      state.camera.position.x += (Math.random() - 0.5) * s * 0.9;
-      state.camera.position.y += (Math.random() - 0.5) * s * 0.6;
-      fxBus.shake = Math.max(0, s - dt * 2.4);
+    const shake = fxBus.shake;
+    if (!Number.isFinite(shake)) {
+      fxBus.shake = 0;
+    } else if (shake > 0.001) {
+      const ox = (Math.random() - 0.5) * shake * 0.9;
+      const oy = (Math.random() - 0.5) * shake * 0.6;
+      if (
+        Number.isFinite(ox) && Number.isFinite(oy) &&
+        Number.isFinite(state.camera.position.x) &&
+        Number.isFinite(state.camera.position.y)
+      ) {
+        state.camera.position.x += ox;
+        state.camera.position.y += oy;
+      }
+      const next = shake - dt * 2.4;
+      fxBus.shake = Number.isFinite(next) ? Math.max(0, next) : 0;
     }
   });
 
@@ -227,6 +292,7 @@ export default function Car({ phase, hud, onEnterCrash, armedAt, terrain, car, p
     const mag = p.totalForceMagnitude;
     const now = performance.now();
     const t = b.translation();
+    if (!isFiniteVec(t)) return;
 
     if (mag > IMPACT.destroyForce && now - lastFx.current > CAR_FX_COOLDOWN_MS) {
       lastFx.current = now;
@@ -283,6 +349,7 @@ export default function Car({ phase, hud, onEnterCrash, armedAt, terrain, car, p
       linearDamping={CAR.linearDamping}
       angularDamping={CAR.angularDamping}
       onContactForce={onCarContact}
+      userData={PLAYER_BODY}
     >
       <CuboidCollider args={[1.1, 0.5, 2.3]} collisionGroups={CAR_GROUPS} />
       <group ref={modelGroup}>

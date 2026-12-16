@@ -1,5 +1,4 @@
-// Helicopter game sound system — Web Audio API, zero dependencies.
-// All sounds are synthesised from oscillators + noise so no audio files are needed.
+// Helicopter sound: Web Audio for the rotor and SFX, HTMLAudioElement for biome music.
 
 import { isMuted as platformMuted, subscribeMute } from "@/lib/platform/audio";
 
@@ -8,6 +7,7 @@ let muted = false;
 let rotorOsc: OscillatorNode | null = null;
 let rotorLfo: OscillatorNode | null = null;
 let rotorGain: GainNode | null = null;
+let rotorWanted = false;
 
 function silenced() {
   return muted || platformMuted();
@@ -18,25 +18,89 @@ function applyRotorGain() {
   if (rotorGain) rotorGain.gain.value = silenced() ? 0 : 0.04;
 }
 
-if (typeof window !== "undefined") {
-  subscribeMute((m) => {
-    applyRotorGain();
-    setMusicMuted(m || muted);
-  });
+type AudioContextCtor = typeof AudioContext;
+
+function createAudioContext(): AudioContext | null {
+  if (typeof window === "undefined") return null;
+  const webkit = (window as Window & { webkitAudioContext?: AudioContextCtor }).webkitAudioContext;
+  const Ctor = window.AudioContext ?? webkit;
+  if (!Ctor) return null;
+  try {
+    return new Ctor();
+  } catch {
+    return null;
+  }
+}
+
+function ensureContext(): AudioContext | null {
+  if (ctx && ctx.state === "closed") {
+    ctx = null;
+    rotorOsc = null;
+    rotorLfo = null;
+    rotorGain = null;
+  }
+  if (!ctx) ctx = createAudioContext();
+  return ctx;
+}
+
+function playSilentUnlock(context: AudioContext) {
+  try {
+    const buffer = context.createBuffer(1, 1, context.sampleRate);
+    buffer.getChannelData(0)[0] = 0;
+    const src = context.createBufferSource();
+    src.buffer = buffer;
+    src.connect(context.destination);
+    src.start(0);
+  } catch {
+    // A thrown unlock blip must not block music or the rotor.
+  }
+}
+
+function resumeContext(context: AudioContext) {
+  try {
+    const pending = context.resume() as Promise<void> | undefined;
+    if (pending && typeof pending.catch === "function") {
+      void pending.catch(() => { /* next gesture retries */ });
+    }
+  } catch {
+    // resume() can throw if the context was closed between checks.
+  }
+}
+
+function beginRotor() {
+  if (!ctx || rotorOsc || !rotorWanted) return;
+  let osc: OscillatorNode | null = null;
+  let lfo: OscillatorNode | null = null;
+  try {
+    osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.value = 82;
+    gain.gain.value = silenced() ? 0 : 0.04;
+    lfo = ctx.createOscillator();
+    const lfoGain = ctx.createGain();
+    lfo.frequency.value = 12;
+    lfoGain.gain.value = 6;
+    lfo.connect(lfoGain).connect(osc.frequency);
+    lfo.start();
+    osc.connect(gain).connect(ctx.destination);
+    osc.start();
+    rotorOsc = osc;
+    rotorGain = gain;
+    rotorLfo = lfo;
+  } catch {
+    try { osc?.stop(); } catch { /* not started */ }
+    try { lfo?.stop(); } catch { /* not started */ }
+  }
 }
 
 // ===== Init (call on first user gesture) =====
 export function initAudio() {
-  if (!ctx) {
-    try {
-      ctx = new AudioContext();
-    } catch {
-      // Web Audio not supported — degrade silently.
-    }
-  }
-  if (ctx && ctx.state === "suspended") {
-    void ctx.resume();
-  }
+  const context = ensureContext();
+  if (!context) return;
+  resumeContext(context);
+  playSilentUnlock(context);
+  if (rotorWanted) beginRotor();
 }
 
 export function setMuted(m: boolean) {
@@ -166,24 +230,13 @@ export function playSawBuzz() {
 // ===== Rotor (continuous loop) =====
 
 export function startRotor() {
-  if (!ctx || rotorOsc) return;
-  rotorOsc = ctx.createOscillator();
-  rotorGain = ctx.createGain();
-  rotorOsc.type = "sine";
-  rotorOsc.frequency.value = 82;
-  rotorGain.gain.value = silenced() ? 0 : 0.04;
-  // LFO modulates frequency for subtle chop-chop feel
-  rotorLfo = ctx.createOscillator();
-  const lfoGain = ctx.createGain();
-  rotorLfo.frequency.value = 12;
-  lfoGain.gain.value = 6;
-  rotorLfo.connect(lfoGain).connect(rotorOsc.frequency);
-  rotorLfo.start();
-  rotorOsc.connect(rotorGain).connect(ctx.destination);
-  rotorOsc.start();
+  rotorWanted = true;
+  ensureContext();
+  beginRotor();
 }
 
 export function stopRotor() {
+  rotorWanted = false;
   try {
     rotorOsc?.stop();
     rotorLfo?.stop();
@@ -197,12 +250,9 @@ export function stopRotor() {
 
 // ===== Background music =====
 //
-// One pre-created HTMLAudioElement per biome, sourced directly from /music/.
-// We deliberately do NOT use blob: URLs here — they trip Chrome's autoplay
-// heuristics inconsistently and conflict with the service worker's Range
-// caching. The service worker (public/sw.js) makes the underlying files
-// available offline; the audio element issues normal Range requests that the
-// SW serves from cache.
+// One HTMLAudioElement per biome, loaded from /music/ on the network.
+// The service worker must not answer these requests. No crossOrigin: these
+// are same-origin files, and anonymous without CORS headers mutes the element.
 
 const MUSIC_TRACKS: Record<number, string> = {
   0: "/music/cave.mp3",
@@ -215,35 +265,29 @@ const MUSIC_TRACKS: Record<number, string> = {
 };
 
 const MUSIC_TARGET_VOL = 0.32;
-const FADE_DURATION_MS = 1100;
 
 type Track = { el: HTMLAudioElement; key: number };
 
-// Audio elements are created LAZILY on first use of each biome, not all up
-// front. No mass-preload — the soundtrack streams when its biome arrives.
-// Created elements are cached so re-entry into a biome doesn't recreate them.
 const elements = new Map<number, HTMLAudioElement>();
 
 let activeTrack: Track | null = null;
-let fadingOut: Track[] = [];
-let fadeRaf: number | null = null;
-let lastFadeTime = 0;
 let musicMuted = false;
-let pendingAutoplayRetry: (() => void) | null = null;
+let musicPaused = false;
+let unlockArmed = false;
 
-// Clamp helper — HTMLMediaElement.volume must be in [0,1] or Firefox throws
-// IndexSizeError. Every volume assignment goes through `setVolume`.
 function clamp01(v: number): number {
   if (!Number.isFinite(v) || v < 0) return 0;
   if (v > 1) return 1;
   return v;
 }
 function setVolume(el: HTMLAudioElement, v: number) {
-  try { el.volume = clamp01(v); } catch { /* never throw out of audio code */ }
+  try { el.volume = clamp01(v); } catch { /* Firefox throws IndexSizeError outside [0,1] */ }
 }
 
-// Lazy element creation for a biome. Returns null if the biome has no track
-// or audio is unsupported in this environment.
+function desiredMusicVolume(): number {
+  return musicMuted ? 0 : MUSIC_TARGET_VOL;
+}
+
 function elementFor(biomeIdx: number): HTMLAudioElement | null {
   if (typeof Audio === "undefined") return null;
   const cached = elements.get(biomeIdx);
@@ -254,156 +298,161 @@ function elementFor(biomeIdx: number): HTMLAudioElement | null {
     const el = new Audio();
     el.loop = true;
     el.preload = "auto";
-    try { el.volume = 0; } catch { /* ignore */ }
+    (el as HTMLAudioElement & { playsInline?: boolean }).playsInline = true;
+    el.setAttribute("playsinline", "");
+    el.setAttribute("webkit-playsinline", "");
+    setVolume(el, desiredMusicVolume());
     el.src = url;
     el.addEventListener("error", () => {
-       
       console.warn(`[helicopter music] biome ${biomeIdx} (${url}) failed to load — check /public${url}`);
     });
     elements.set(biomeIdx, el);
     return el;
   } catch (err) {
-     
     console.warn(`[helicopter music] could not create audio for biome ${biomeIdx}:`, err);
     return null;
   }
 }
 
-function approach(current: number, goal: number, step: number) {
-  if (current < goal) return Math.min(goal, current + step);
-  return Math.max(goal, current - step);
-}
-
-// If a play() call gets rejected by the browser's autoplay policy, register
-// a one-shot global gesture listener that resumes playback on the very next
-// click/keydown anywhere on the page.
-function armAutoplayRetry(retry: () => void) {
-  pendingAutoplayRetry = retry;
-  if (typeof window === "undefined") return;
-  const handler = () => {
-    const fn = pendingAutoplayRetry;
-    pendingAutoplayRetry = null;
-    window.removeEventListener("pointerdown", handler);
-    window.removeEventListener("keydown", handler);
-    if (fn) { try { fn(); } catch { /* ignore */ } }
-  };
-  window.addEventListener("pointerdown", handler, { once: true });
-  window.addEventListener("keydown", handler, { once: true });
-}
-
-function tryPlay(t: Track) {
-  let p: Promise<void> | undefined;
-  try { p = t.el.play() as Promise<void> | undefined; } catch { return; }
-  if (p && typeof p.catch === "function") {
-    p.catch((err: unknown) => {
-      if (err && (err as { name?: string }).name === "NotAllowedError") {
-        armAutoplayRetry(() => { if (activeTrack === t) tryPlay(t); });
-        return;
-      }
-       
-      console.warn(`[helicopter music] play() failed for biome ${t.key}:`, err);
-    });
+function reloadTrack(t: Track) {
+  const url = MUSIC_TRACKS[t.key];
+  if (!url) return;
+  try {
+    t.el.src = url;
+    t.el.load();
+  } catch {
+    // leave the element; the next gesture calls play() again
   }
 }
 
-// Cap a single tick's elapsed time. Backgrounded tabs return huge deltas;
-// without a cap the fade overshoots and Firefox throws on out-of-range volume.
-const MAX_FADE_DT_MS = 80;
-
-function ensureFadeLoop() {
-  if (fadeRaf !== null) return;
-  lastFadeTime = (typeof performance !== "undefined" ? performance.now() : Date.now());
-  const tick = (now: number) => {
-    fadeRaf = null;
-    try {
-      let dt = now - lastFadeTime;
-      lastFadeTime = now;
-      if (!Number.isFinite(dt) || dt < 0) dt = 16;
-      if (dt > MAX_FADE_DT_MS) dt = MAX_FADE_DT_MS;
-      const step = dt / FADE_DURATION_MS;
-
-      if (activeTrack) {
-        const goal = musicMuted ? 0 : MUSIC_TARGET_VOL;
-        if (Math.abs(activeTrack.el.volume - goal) > 0.001) {
-          setVolume(activeTrack.el, approach(activeTrack.el.volume, goal, step));
-        }
-      }
-
-      if (fadingOut.length > 0) {
-        fadingOut = fadingOut.filter(t => {
-          const nextVol = approach(t.el.volume, 0, step);
-          setVolume(t.el, nextVol);
-          if (nextVol <= 0.001) {
-            try { t.el.pause(); } catch { /* ignore */ }
-            return false;
-          }
-          return true;
-        });
-      }
-
-      const activeAtGoal = !activeTrack ||
-        Math.abs(activeTrack.el.volume - (musicMuted ? 0 : MUSIC_TARGET_VOL)) <= 0.001;
-      if (activeAtGoal && fadingOut.length === 0) {
-        return; // loop idle until next event re-arms it
-      }
-    } catch (err) {
-      // Defence in depth — never let a thrown error kill the loop forever.
-       
-      console.warn("[helicopter music] fade tick error (recovering):", err);
-    }
-    fadeRaf = requestAnimationFrame(tick);
-  };
-  fadeRaf = requestAnimationFrame(tick);
+function isNotAllowed(err: unknown): boolean {
+  return !!err && typeof err === "object" && (err as { name?: string }).name === "NotAllowedError";
 }
 
-// Switch background music to the track configured for the given biome index.
-// Pass any unmapped index to fade out and leave silent.
+function onPlaySuccess(t: Track) {
+  if (activeTrack !== t) return;
+  setVolume(t.el, desiredMusicVolume());
+  disarmUnlock();
+}
+
+function onPlayFailed(t: Track, err: unknown) {
+  // A replaced or paused track rejects with AbortError. That is not a failure
+  // of the track now playing, and must not re-arm the unlock listener.
+  if (activeTrack !== t || musicPaused) return;
+  if (t.el.error) reloadTrack(t);
+  if (!isNotAllowed(err)) {
+    console.warn(`[helicopter music] play() failed for biome ${t.key}:`, err);
+  }
+  armUnlock();
+}
+
+function tryPlay(t: Track) {
+  if (activeTrack !== t || musicPaused) return;
+  setVolume(t.el, desiredMusicVolume());
+  let pending: Promise<void> | undefined;
+  try {
+    pending = t.el.play() as Promise<void> | undefined;
+  } catch (err) {
+    onPlayFailed(t, err);
+    return;
+  }
+  if (!pending || typeof pending.then !== "function") {
+    onPlaySuccess(t);
+    return;
+  }
+  void pending.then(
+    () => { onPlaySuccess(t); },
+    (err: unknown) => { onPlayFailed(t, err); }
+  );
+}
+
+function unlockFromGesture(ev: Event) {
+  if (ev.type === "keydown" && (ev as KeyboardEvent).repeat) return;
+  const context = ensureContext();
+  if (context) {
+    resumeContext(context);
+    playSilentUnlock(context);
+  }
+  if (activeTrack && !musicPaused) tryPlay(activeTrack);
+  if (rotorWanted) beginRotor();
+}
+
+function armUnlock() {
+  if (unlockArmed || typeof window === "undefined") return;
+  unlockArmed = true;
+  window.addEventListener("pointerdown", unlockFromGesture, true);
+  window.addEventListener("touchend", unlockFromGesture, true);
+  window.addEventListener("keydown", unlockFromGesture, true);
+}
+
+function disarmUnlock() {
+  if (!unlockArmed || typeof window === "undefined") return;
+  unlockArmed = false;
+  window.removeEventListener("pointerdown", unlockFromGesture, true);
+  window.removeEventListener("touchend", unlockFromGesture, true);
+  window.removeEventListener("keydown", unlockFromGesture, true);
+}
+
 export function setMusicForBiome(biomeIdx: number) {
   let target: HTMLAudioElement | null = null;
   try {
     target = elementFor(biomeIdx);
   } catch { target = null; }
 
-  if (activeTrack && activeTrack.key === biomeIdx) return;
+  if (activeTrack && activeTrack.key === biomeIdx) {
+    if (!musicPaused) setVolume(activeTrack.el, desiredMusicVolume());
+    return;
+  }
   if (!activeTrack && !target) return;
 
+  musicPaused = false;
+
   if (activeTrack) {
-    fadingOut.push(activeTrack);
+    setVolume(activeTrack.el, 0);
+    try { activeTrack.el.pause(); } catch { /* ignore */ }
     activeTrack = null;
   }
 
-  if (target) {
-    // Pull target out of fadingOut if it's mid-fade-down (game restart case).
-    fadingOut = fadingOut.filter(t => t.el !== target);
-    // currentTime can throw before metadata loads — and we don't actually
-    // need to restart from 0 for atmospheric loops, so just skip if it errors.
-    try { target.currentTime = 0; } catch { /* ignore */ }
-    setVolume(target, 0);
-    const t: Track = { el: target, key: biomeIdx };
-    activeTrack = t;
-    tryPlay(t);
-  }
+  if (!target) return;
 
-  ensureFadeLoop();
+  // Seeking before metadata throws on several browsers. Skip until readyState >= 1.
+  if (target.readyState >= 1) {
+    try { target.currentTime = 0; } catch { /* ignore */ }
+  }
+  const t: Track = { el: target, key: biomeIdx };
+  activeTrack = t;
+  setVolume(target, desiredMusicVolume());
+  tryPlay(t);
 }
 
 export function pauseMusic() {
+  musicPaused = true;
   if (activeTrack) { try { activeTrack.el.pause(); } catch { /* ignore */ } }
 }
 
 export function resumeMusic() {
+  musicPaused = false;
   if (activeTrack) tryPlay(activeTrack);
 }
 
 export function stopMusic() {
-  if (activeTrack) {
-    fadingOut.push(activeTrack);
-    activeTrack = null;
-    ensureFadeLoop();
-  }
+  musicPaused = false;
+  if (!activeTrack) return;
+  setVolume(activeTrack.el, 0);
+  try { activeTrack.el.pause(); } catch { /* ignore */ }
+  activeTrack = null;
 }
 
 export function setMusicMuted(m: boolean) {
   musicMuted = m;
-  ensureFadeLoop();
+  if (activeTrack) setVolume(activeTrack.el, desiredMusicVolume());
+}
+
+if (typeof window !== "undefined") {
+  subscribeMute((m) => {
+    applyRotorGain();
+    setMusicMuted(m || muted);
+  });
+  if (silenced()) setMusicMuted(true);
+  armUnlock();
 }

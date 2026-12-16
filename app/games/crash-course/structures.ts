@@ -1,8 +1,8 @@
 /**
- * Destructible layouts. Instead of one packed grid, the course is dressed with
- * discrete structures — towers, walls, pyramids, and tight packs — so there's
- * shape and variety to smash through. Columns are axis-aligned (no jitter) so
- * the tall stacks balance instead of toppling the instant physics starts.
+ * Destructible layouts — towers, walls, pyramids, and tight packs.
+ * Stacked pieces keep a small vertical gap so cuboids do not spawn inside
+ * each other and explode when a hit wakes them. Staying put until the car
+ * arrives is Destructible's job; this module only places them.
  */
 import type { PropKind } from "./scoring";
 import { heightAt, type TerrainParams } from "./engine/terrainSampler";
@@ -13,17 +13,24 @@ export interface PileItem {
   drift?: [number, number];
 }
 
-// Rough footprints (must match Destructible SIZE) so stacks sit flush.
+// Footprints must match Destructible SIZE. Height is the vertical pitch.
 const H = {
   crate: 1.6, box: 1.9, barrel: 1.9, gold: 1.6, car: 1.6,
   cone: 1.1, hydrant: 1.1, signpost: 2.6, fence: 1.4,
 };
 
+/** Air between stacked faces. Flush cuboids interpenetrate and explode on wake. */
+const STACK_GAP = 0.02;
+
+function stackY(height: number, level: number): number {
+  return height / 2 + level * (height + STACK_GAP);
+}
+
 /** A vertical column `count` high of one kind. */
 function tower(x: number, z: number, count: number, kind: PropKind, out: PileItem[]) {
   const h = H[kind];
   for (let i = 0; i < count; i++) {
-    out.push({ kind, position: [x, h / 2 + i * h, z] });
+    out.push({ kind, position: [x, stackY(h, i), z] });
   }
 }
 
@@ -32,7 +39,7 @@ function wall(x: number, z: number, cols: number, rows: number, kind: PropKind, 
   const s = H[kind];
   for (let c = 0; c < cols; c++) {
     for (let r = 0; r < rows; r++) {
-      out.push({ kind, position: [x + (c - (cols - 1) / 2) * s, s / 2 + r * s, z] });
+      out.push({ kind, position: [x + (c - (cols - 1) / 2) * s, stackY(s, r), z] });
     }
   }
 }
@@ -43,19 +50,22 @@ function pyramid(x: number, z: number, base: number, kind: PropKind, out: PileIt
   for (let lvl = 0; lvl < base; lvl++) {
     const n = base - lvl;
     for (let c = 0; c < n; c++) {
-      out.push({ kind, position: [x + (c - (n - 1) / 2) * s, s / 2 + lvl * s, z - (c - (n - 1) / 2) * 0.02] });
+      out.push({ kind, position: [x + (c - (n - 1) / 2) * s, stackY(s, lvl), z - (c - (n - 1) / 2) * 0.02] });
     }
   }
 }
 
 /** A tight pack of mixed kinds around a point. */
 function pack(x: number, z: number, out: PileItem[]) {
-  out.push({ kind: "barrel", position: [x, 0.95, z] });
-  out.push({ kind: "crate", position: [x + 1.6, 0.8, z] });
-  out.push({ kind: "crate", position: [x - 1.6, 0.8, z] });
-  out.push({ kind: "box", position: [x, 0.95, z - 1.7] });
-  out.push({ kind: "gold", position: [x, 2.4, z] });
-  out.push({ kind: "crate", position: [x + 0.9, 2.2, z - 0.9] });
+  const goldY = H.barrel + STACK_GAP + H.gold / 2;
+  const goldTop = goldY + H.gold / 2;
+  out.push({ kind: "barrel", position: [x, H.barrel / 2, z] });
+  out.push({ kind: "crate", position: [x + 1.6, H.crate / 2, z] });
+  out.push({ kind: "crate", position: [x - 1.6, H.crate / 2, z] });
+  out.push({ kind: "box", position: [x, H.box / 2, z - 1.7] });
+  // Gold used to be centered at 2.4, which put it inside the barrel.
+  out.push({ kind: "gold", position: [x, goldY, z] });
+  out.push({ kind: "crate", position: [x + 0.9, goldTop + STACK_GAP + H.crate / 2, z - 0.9] });
 }
 
 /** A roadside dressing of light street props around a point. */
