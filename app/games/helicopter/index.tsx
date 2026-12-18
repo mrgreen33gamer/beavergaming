@@ -33,7 +33,7 @@ import {
   makeAsteroid, makeJet, makeBullet,
 } from "./helpers";
 import {
-  drawBackground, drawStars, drawSun, drawRain, drawLightningFlash,
+  drawBackground, drawStars, drawSun, drawRain, drawLightningFlash, drawLightningBolts,
   drawMountains, drawObstacle, drawPickup, drawHeli, drawMagnetAura,
   drawSlowmoOverlay, drawSmoke, drawSparks, drawExplosion,
   drawAsteroid, drawJet, drawBullet, drawSpaceWarp, drawTornado,
@@ -242,8 +242,12 @@ export default function HelicopterGame() {
     magnetUntil: 0,
     lightning: 0,
     nextLightningAt: 0,
-    // Storm tornado parallax bg
-    tornadoX: WIDTH * 0.7,
+    lightningBolts: [] as number[],
+    lightningSeed: 0,
+    // Storm tornado parallax bg. Near, mid, and far move at different speeds.
+    tornadoX: WIDTH * 0.72,
+    tornadoMidX: WIDTH * 0.28,
+    tornadoFarX: WIDTH * 0.48,
     tornadoPhase: 0,
     sceneryScroll: 0,
     lastScrapeAt: 0,
@@ -364,7 +368,11 @@ export default function HelicopterGame() {
       magnetUntil: 0,
       lightning: 0,
       nextLightningAt: 0,
-      tornadoX: WIDTH * (0.5 + Math.random() * 0.5),
+      lightningBolts: [] as number[],
+      lightningSeed: 0,
+      tornadoX: WIDTH * (0.55 + Math.random() * 0.35),
+      tornadoMidX: WIDTH * (0.1 + Math.random() * 0.4),
+      tornadoFarX: WIDTH * Math.random(),
       tornadoPhase: Math.random() * Math.PI * 2,
       sceneryScroll: 0,
       lastScrapeAt: 0,
@@ -829,22 +837,33 @@ export default function HelicopterGame() {
         // Scrolls slower than the near mountains so it sits in the deep
         // background. Respawns off the right when it leaves the left edge.
         if (currentBiome.id === "storm") {
-          s.tornadoX -= effSpeed * 0.18;
-          if (s.tornadoX < -120) {
-            s.tornadoX = WIDTH + 120 + Math.random() * 200;
+          s.tornadoX -= effSpeed * 0.22;
+          s.tornadoMidX -= effSpeed * 0.11;
+          s.tornadoFarX -= effSpeed * 0.05;
+          if (s.tornadoX < -160) {
+            s.tornadoX = WIDTH + 140 + Math.random() * 180;
             s.tornadoPhase = Math.random() * Math.PI * 2;
           }
+          if (s.tornadoMidX < -120) s.tornadoMidX = WIDTH + 100 + Math.random() * 160;
+          if (s.tornadoFarX < -80) s.tornadoFarX = WIDTH + 60 + Math.random() * 140;
         }
 
         // ---- Lightning (storm biome) ----
         if (currentBiome.hasLightning && weatherOn) {
-          if (s.nextLightningAt === 0) s.nextLightningAt = now + 3000 + Math.random() * 4000;
+          if (s.nextLightningAt === 0) s.nextLightningAt = now + 700 + Math.random() * 900;
           if (now >= s.nextLightningAt) {
             s.lightning = 1;
-            s.nextLightningAt = now + 3000 + Math.random() * 4000;
+            s.lightningSeed = Math.random() * 1000;
+            const bolts = [
+              30 + Math.random() * (WIDTH - 60),
+              30 + Math.random() * (WIDTH - 60),
+            ];
+            if (Math.random() < 0.65) bolts.push(30 + Math.random() * (WIDTH - 60));
+            s.lightningBolts = bolts;
+            s.nextLightningAt = now + 700 + Math.random() * 1100;
           }
         }
-        if (s.lightning > 0) s.lightning = Math.max(0, s.lightning - 0.06);
+        if (s.lightning > 0) s.lightning = Math.max(0, s.lightning - 0.035);
 
         // ---- Sparks ----
         {
@@ -1122,7 +1141,9 @@ export default function HelicopterGame() {
       drawStars(ctx, s.stars, currentBiome, frame);
       // Space warp streaks every other frame (decorative only)
       if (currentBiome.id === "space" && (frame & 1) === 0) drawSpaceWarp(ctx, frame);
-      if (currentBiome.id === "storm") drawTornado(ctx, s.tornadoX, frame, s.tornadoPhase);
+      if (currentBiome.id === "storm") {
+        drawTornado(ctx, s.tornadoX, frame, s.tornadoPhase, s.tornadoMidX, s.tornadoFarX);
+      }
       drawMountains(ctx, s.farMountains, s.nearMountains, currentBiome);
       if (settingsRef.current.weather) drawRain(ctx, s.rain);
 
@@ -1185,6 +1206,7 @@ export default function HelicopterGame() {
 
       if (currentBiome.hasLightning && s.lightning > 0) {
         drawLightningFlash(ctx, s.lightning);
+        drawLightningBolts(ctx, s.lightningBolts, s.lightningSeed, s.lightning);
       }
 
       if (slowMoActive) {

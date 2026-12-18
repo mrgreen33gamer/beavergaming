@@ -78,7 +78,7 @@ export const BIOMES: Biome[] = [
   {
     id: "volcanic",
     name: "VOLCANO",
-    scoreStart: 1800,
+    scoreStart: 2300,
     skyTop: "#1a0808",
     skyMid: "#3a1010",
     skyBot: "#5a2010",
@@ -97,7 +97,7 @@ export const BIOMES: Biome[] = [
   {
     id: "neon",
     name: "NEON CITY",
-    scoreStart: 2800,
+    scoreStart: 3300,
     skyTop: "#0a0818",
     skyMid: "#1a1040",
     skyBot: "#2a1860",
@@ -115,7 +115,7 @@ export const BIOMES: Biome[] = [
   {
     id: "space",
     name: "DEEP SPACE",
-    scoreStart: 4000,
+    scoreStart: 4500,
     skyTop: "#08081a",
     skyMid: "#15103a",
     skyBot: "#251850",

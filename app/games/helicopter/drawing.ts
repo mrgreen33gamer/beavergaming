@@ -99,30 +99,6 @@ function drawCave(ctx: CanvasRenderingContext2D, biome: Biome, scroll: number) {
       ctx.fill();
     }
   }
-
-  // Steady crystals. No twinkle — the ocean used to strobe and this should not.
-  const crystals: Array<[number, number, string]> = [
-    [168, 34, "#3ec8b8"],
-    [400, 26, "#e0a050"],
-    [688, 40, "#3ec8b8"],
-  ];
-  for (const [x, h, color] of crystals) {
-    for (const sx of wrappedXs(x, scroll, WIDTH, 8, 20)) {
-      ctx.globalAlpha = 0.16;
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.arc(sx + 6, 18 + h, 16, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 0.9;
-      ctx.beginPath();
-      ctx.moveTo(sx, 14);
-      ctx.lineTo(sx + 6, 14 + h);
-      ctx.lineTo(sx + 12, 14);
-      ctx.closePath();
-      ctx.fill();
-    }
-  }
-  ctx.globalAlpha = 1;
 }
 
 function drawDawnBeams(ctx: CanvasRenderingContext2D, scroll: number) {
@@ -330,10 +306,62 @@ export function drawRain(ctx: CanvasRenderingContext2D, rain: RainDrop[]) {
 }
 
 export function drawLightningFlash(ctx: CanvasRenderingContext2D, intensity: number) {
-  // intensity 0..1
+  // intensity 0..1. Kept under a full whiteout so frequent strikes stay readable.
   if (intensity <= 0) return;
-  ctx.fillStyle = `rgba(220, 230, 255, ${intensity * 0.5})`;
+  ctx.fillStyle = `rgba(210, 220, 255, ${intensity * 0.28})`;
   ctx.fillRect(-40, -40, WIDTH + 80, HEIGHT + 80);
+}
+
+// Jagged bolts. Scenery only — no collision. `seed` keeps a strike still while it flashes.
+export function drawLightningBolts(
+  ctx: CanvasRenderingContext2D,
+  xs: number[],
+  seed: number,
+  intensity: number,
+) {
+  if (intensity <= 0.12 || xs.length === 0) return;
+  ctx.save();
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  const steps = 8;
+  for (let b = 0; b < xs.length; b++) {
+    const origin = xs[b];
+    const boltSeed = seed + b * 19.7;
+    ctx.beginPath();
+    ctx.moveTo(origin, 2);
+    let x = origin;
+    let y = 2;
+    let forkAt = -1;
+    let forkX = origin;
+    let forkY = 2;
+    for (let i = 1; i <= steps; i++) {
+      const sway = Math.sin(boltSeed * 3.1 + i * 2.4) * (36 - i * 3);
+      x = origin + sway;
+      y = 2 + ((HEIGHT - 8) * i) / steps;
+      ctx.lineTo(x, y);
+      if (i === 4) {
+        forkAt = i;
+        forkX = x;
+        forkY = y;
+      }
+    }
+    ctx.strokeStyle = `rgba(150, 180, 255, ${intensity * 0.55})`;
+    ctx.lineWidth = 7;
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(255, 252, 245, ${Math.min(1, 0.45 + intensity)})`;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    if (forkAt > 0) {
+      ctx.beginPath();
+      ctx.moveTo(forkX, forkY);
+      ctx.lineTo(forkX + Math.sin(boltSeed) * 46, forkY + 54);
+      ctx.lineTo(forkX + Math.sin(boltSeed * 1.7) * 18, forkY + 96);
+      ctx.strokeStyle = `rgba(230, 240, 255, ${intensity * 0.8})`;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
 }
 
 // ===== Mountains =====
@@ -1422,102 +1450,112 @@ export function drawBullet(ctx: CanvasRenderingContext2D, b: Bullet) {
   ctx.restore();
 }
 
+function paintCloudPuff(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  rx: number,
+  ry: number,
+  alpha: number,
+) {
+  ctx.fillStyle = `rgba(16, 16, 28, ${alpha})`;
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = `rgba(78, 78, 102, ${alpha * 0.42})`;
+  ctx.beginPath();
+  ctx.ellipse(x - rx * 0.22, y - ry * 0.28, rx * 0.52, ry * 0.46, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
 // One tornado funnel. Scenery only — no collision geometry.
+// `reach` below 1 keeps distant funnels up in the sky.
 function paintTornadoFunnel(
   ctx: CanvasRenderingContext2D,
   x: number,
   frame: number,
   phase: number,
   scale: number,
+  reach: number,
 ) {
-  const topY = 6;
-  const baseY = HEIGHT - 18;
-  const topR = 70 * scale;
-  const baseR = 8 * scale;
-  const rings = 14;
+  const topY = 22;
+  const baseY = HEIGHT - 16;
+  const topR = 84 * scale;
+  const baseR = 6 * scale;
+  const rings = scale < 0.5 ? 8 : 13;
 
   for (let i = 0; i < rings; i++) {
     const t = i / (rings - 1);
-    const ringY = topY + (baseY - topY) * t;
-    const eased = Math.pow(t, 0.72);
-    const ringR = topR * (1 - eased) + baseR * eased;
-    const sway = Math.sin(frame * 0.04 + phase + t * 3.1) * (8 + (1 - t) * 16) * scale;
+    const ringY = topY + (baseY - topY) * t * reach;
+    const eased = Math.pow(t, 0.58);
+    const wobble = 1 + Math.sin(frame * 0.13 + phase + i * 0.9) * 0.1;
+    const ringR = Math.max(2, (topR * (1 - eased) + baseR * eased) * wobble);
+    const sway =
+      Math.sin(frame * 0.08 + phase + t * 5.2) * (12 + (1 - t) * 26) * scale +
+      Math.sin(frame * 0.21 + phase * 1.6 + t * 11) * 7 * scale;
     const rx = x + sway;
-    const rot = frame * 0.06 + i * 0.45 + phase;
-    const tilt = Math.sin(rot) * 0.22;
-    const ringH = Math.max(2, ringR * 0.36);
+    const tilt = Math.sin(frame * 0.09 + i * 0.55 + phase) * 0.35;
+    const ringH = Math.max(2, ringR * (0.28 + (i % 3) * 0.04));
 
-    ctx.fillStyle = `rgba(28,28,42,${0.50 + t * 0.24})`;
+    ctx.fillStyle = `rgba(18, 18, 32, ${0.42 + t * 0.34})`;
     ctx.beginPath();
     ctx.ellipse(rx, ringY, ringR, ringH, tilt, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = `rgba(96,96,128,${0.22 + t * 0.16})`;
+    ctx.fillStyle = `rgba(120, 124, 150, ${0.16 + t * 0.2})`;
     ctx.beginPath();
-    ctx.ellipse(rx + ringR * 0.14, ringY, ringR * 0.6, ringH * 0.6, tilt, 0, Math.PI * 2);
+    ctx.ellipse(rx + ringR * 0.18, ringY, ringR * 0.48, ringH * 0.55, tilt, 0, Math.PI * 2);
     ctx.fill();
-
-    ctx.strokeStyle = `rgba(160,160,190,${0.16 + t * 0.1})`;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.ellipse(rx - ringR * 0.08, ringY, ringR * 1.04, ringH * 1.04, tilt, 0, Math.PI * 2);
-    ctx.stroke();
   }
 
-  ctx.fillStyle = "rgba(20,20,32,0.85)";
-  ctx.beginPath();
-  ctx.ellipse(x, topY, topR + 16 * scale, 16 * scale, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "rgba(60,60,82,0.5)";
-  ctx.beginPath();
-  ctx.ellipse(x - topR * 0.28, topY - 5 * scale, topR * 0.6, 9 * scale, 0, 0, Math.PI * 2);
-  ctx.fill();
+  paintCloudPuff(ctx, x, topY - 2, topR * 1.25, 20 * scale, 0.92);
+  paintCloudPuff(ctx, x - topR * 0.72, topY + 4, topR * 0.62, 13 * scale, 0.8);
+  paintCloudPuff(ctx, x + topR * 0.66, topY + 6, topR * 0.5, 11 * scale, 0.72);
 
-  const dustY = baseY + 4;
-  ctx.fillStyle = "rgba(96,90,108,0.40)";
-  ctx.beginPath();
-  ctx.ellipse(x, dustY, topR * 1.9, 16 * scale, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "rgba(72,68,86,0.34)";
-  for (let i = 0; i < 6; i++) {
-    const a = frame * 0.08 + i * 1.05 + phase;
-    const dx = x + Math.cos(a) * topR * 1.2;
-    const r = (11 + (i % 3) * 4) * scale;
+  if (reach > 0.85) {
+    const dustY = topY + (baseY - topY) * reach;
+    ctx.fillStyle = "rgba(90, 86, 104, 0.35)";
     ctx.beginPath();
-    ctx.ellipse(dx, dustY + Math.sin(a) * 3, r, r * 0.32, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, dustY, topR * 1.5, 12 * scale, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 }
 
-// Storm-biome tornado. `x` / `frame` / `phase` are owned by the caller.
-// A second, smaller funnel sits beside the main one for depth. Scenery only.
+// Storm funnels. Near, mid, and far each scroll at their own speed.
+// Scenery only — no collision geometry.
 export function drawTornado(
   ctx: CanvasRenderingContext2D,
   x: number,
   frame: number,
-  phase: number
+  phase: number,
+  midX: number,
+  farX: number,
 ) {
-  const topY = 6;
-  const baseY = HEIGHT - 18;
-  const topR = 70;
-
   ctx.save();
-  ctx.globalAlpha = 0.62;
-  paintTornadoFunnel(ctx, x + 80, frame, phase + 2, 0.58);
-  ctx.globalAlpha = 1;
-  paintTornadoFunnel(ctx, x, frame, phase, 1);
+  ctx.imageSmoothingEnabled = true;
 
-  ctx.fillStyle = "rgba(186,186,206,0.8)";
-  for (let i = 0; i < 10; i++) {
-    const spin = frame * 0.12 + i * 0.63 + phase;
-    const yT = (i + 0.5) / 10;
-    const orbitR = topR * (0.92 - yT * 0.64);
+  ctx.globalAlpha = 0.55;
+  paintTornadoFunnel(ctx, farX, frame, phase + 1.4, 0.34, 0.62);
+  paintTornadoFunnel(ctx, farX + 230, frame, phase + 3.1, 0.26, 0.5);
+
+  ctx.globalAlpha = 0.78;
+  paintTornadoFunnel(ctx, midX, frame, phase + 2.2, 0.62, 0.82);
+
+  ctx.globalAlpha = 1;
+  paintTornadoFunnel(ctx, x, frame, phase, 1, 1);
+
+  const topY = 22;
+  const baseY = HEIGHT - 16;
+  ctx.fillStyle = "rgba(210, 214, 230, 0.85)";
+  for (let i = 0; i < 14; i++) {
+    const spin = frame * 0.16 + i * 0.55 + phase;
+    const yT = (i + 0.5) / 14;
+    const orbitR = 78 * (0.96 - yT * 0.7);
     const dY = topY + (baseY - topY) * yT;
-    const dX = x + Math.cos(spin) * orbitR;
-    const dz = Math.sin(spin);
-    ctx.globalAlpha = Math.max(0.14, 0.34 + dz * 0.46);
-    const w = 3 + (i % 3);
-    const h = 2 + (i % 2);
+    const dX = x + Math.cos(spin) * orbitR + Math.sin(spin * 2.2) * 8;
+    ctx.globalAlpha = 0.25 + (Math.sin(spin) * 0.5 + 0.5) * 0.6;
+    const w = 2 + (i % 4);
+    const h = 2 + (i % 3);
     ctx.fillRect(dX - w / 2, dY - h / 2, w, h);
   }
 

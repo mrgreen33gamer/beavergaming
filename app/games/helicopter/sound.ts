@@ -265,15 +265,21 @@ const MUSIC_TRACKS: Record<number, string> = {
 };
 
 const MUSIC_TARGET_VOL = 0.32;
+const MUSIC_FADE_MS = 520;
 
 type Track = { el: HTMLAudioElement; key: number };
+type Fade = { el: HTMLAudioElement; from: number; to: number; start: number };
 
 const elements = new Map<number, HTMLAudioElement>();
 
 let activeTrack: Track | null = null;
+let outgoingEl: HTMLAudioElement | null = null;
 let musicMuted = false;
 let musicPaused = false;
 let unlockArmed = false;
+let musicPreloaded = false;
+const fades: Fade[] = [];
+let fadeRaf = 0;
 
 function clamp01(v: number): number {
   if (!Number.isFinite(v) || v < 0) return 0;
@@ -286,6 +292,53 @@ function setVolume(el: HTMLAudioElement, v: number) {
 
 function desiredMusicVolume(): number {
   return musicMuted ? 0 : MUSIC_TARGET_VOL;
+}
+
+function clearFades(el?: HTMLAudioElement) {
+  if (!el) {
+    fades.length = 0;
+    return;
+  }
+  for (let i = fades.length - 1; i >= 0; i--) {
+    if (fades[i].el === el) fades.splice(i, 1);
+  }
+}
+
+function runFades(now: number) {
+  fadeRaf = 0;
+  const keep: Fade[] = [];
+  for (const f of fades) {
+    const t = Math.min(1, (now - f.start) / MUSIC_FADE_MS);
+    setVolume(f.el, f.from + (f.to - f.from) * t);
+    if (t < 1) {
+      keep.push(f);
+    } else if (f.to === 0 && f.el !== activeTrack?.el) {
+      try { f.el.pause(); } catch { /* already stopped */ }
+      if (outgoingEl === f.el) outgoingEl = null;
+    }
+  }
+  fades.length = 0;
+  for (const f of keep) fades.push(f);
+  if (fades.length > 0 && typeof requestAnimationFrame !== "undefined") {
+    fadeRaf = requestAnimationFrame(runFades);
+  }
+}
+
+function ensureFadeLoop() {
+  if (fadeRaf || typeof requestAnimationFrame === "undefined") return;
+  fadeRaf = requestAnimationFrame(runFades);
+}
+
+function fadeVolume(el: HTMLAudioElement, to: number) {
+  clearFades(el);
+  fades.push({ el, from: el.volume, to, start: performance.now() });
+  ensureFadeLoop();
+}
+
+function preloadMusic() {
+  if (musicPreloaded) return;
+  musicPreloaded = true;
+  for (const key of Object.keys(MUSIC_TRACKS)) elementFor(Number(key));
 }
 
 function elementFor(biomeIdx: number): HTMLAudioElement | null {
@@ -330,9 +383,14 @@ function isNotAllowed(err: unknown): boolean {
 }
 
 function onPlaySuccess(t: Track) {
-  if (activeTrack !== t) return;
-  setVolume(t.el, desiredMusicVolume());
+  if (activeTrack !== t || musicPaused) return;
   disarmUnlock();
+  fadeVolume(t.el, desiredMusicVolume());
+  if (outgoingEl && outgoingEl !== t.el) {
+    const old = outgoingEl;
+    outgoingEl = null;
+    fadeVolume(old, 0);
+  }
 }
 
 function onPlayFailed(t: Track, err: unknown) {
@@ -348,7 +406,6 @@ function onPlayFailed(t: Track, err: unknown) {
 
 function tryPlay(t: Track) {
   if (activeTrack !== t || musicPaused) return;
-  setVolume(t.el, desiredMusicVolume());
   let pending: Promise<void> | undefined;
   try {
     pending = t.el.play() as Promise<void> | undefined;
@@ -394,23 +451,27 @@ function disarmUnlock() {
 }
 
 export function setMusicForBiome(biomeIdx: number) {
+  preloadMusic();
   let target: HTMLAudioElement | null = null;
   try {
     target = elementFor(biomeIdx);
   } catch { target = null; }
 
   if (activeTrack && activeTrack.key === biomeIdx) {
-    if (!musicPaused) setVolume(activeTrack.el, desiredMusicVolume());
+    if (!musicPaused) fadeVolume(activeTrack.el, desiredMusicVolume());
     return;
   }
   if (!activeTrack && !target) return;
 
   musicPaused = false;
 
-  if (activeTrack) {
-    setVolume(activeTrack.el, 0);
-    try { activeTrack.el.pause(); } catch { /* ignore */ }
-    activeTrack = null;
+  if (activeTrack && target && activeTrack.el !== target) {
+    // Keep the old stage audible until the new play() actually starts.
+    if (outgoingEl && outgoingEl !== activeTrack.el) {
+      setVolume(outgoingEl, 0);
+      try { outgoingEl.pause(); } catch { /* ignore */ }
+    }
+    outgoingEl = activeTrack.el;
   }
 
   if (!target) return;
@@ -421,31 +482,50 @@ export function setMusicForBiome(biomeIdx: number) {
   }
   const t: Track = { el: target, key: biomeIdx };
   activeTrack = t;
-  setVolume(target, desiredMusicVolume());
+  setVolume(target, 0);
   tryPlay(t);
+}
+
+function pauseEl(el: HTMLAudioElement | null | undefined) {
+  if (!el) return;
+  try { el.pause(); } catch { /* ignore */ }
 }
 
 export function pauseMusic() {
   musicPaused = true;
-  if (activeTrack) { try { activeTrack.el.pause(); } catch { /* ignore */ } }
+  pauseEl(activeTrack?.el);
+  pauseEl(outgoingEl);
+  for (const f of fades) pauseEl(f.el);
 }
 
 export function resumeMusic() {
   musicPaused = false;
   if (activeTrack) tryPlay(activeTrack);
+  if (outgoingEl && outgoingEl !== activeTrack?.el) {
+    const pending = outgoingEl.play();
+    if (pending && typeof pending.then === "function") {
+      void pending.then(() => undefined, () => undefined);
+    }
+  }
 }
 
 export function stopMusic() {
   musicPaused = false;
-  if (!activeTrack) return;
-  setVolume(activeTrack.el, 0);
-  try { activeTrack.el.pause(); } catch { /* ignore */ }
+  clearFades();
+  pauseEl(activeTrack?.el);
+  if (activeTrack) setVolume(activeTrack.el, 0);
+  pauseEl(outgoingEl);
+  if (outgoingEl) setVolume(outgoingEl, 0);
   activeTrack = null;
+  outgoingEl = null;
 }
 
 export function setMusicMuted(m: boolean) {
   musicMuted = m;
-  if (activeTrack) setVolume(activeTrack.el, desiredMusicVolume());
+  const target = desiredMusicVolume();
+  if (activeTrack) setVolume(activeTrack.el, target);
+  if (outgoingEl) setVolume(outgoingEl, m ? 0 : outgoingEl.volume);
+  clearFades(activeTrack?.el);
 }
 
 if (typeof window !== "undefined") {
