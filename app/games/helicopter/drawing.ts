@@ -33,6 +33,19 @@ function skyGradient(ctx: CanvasRenderingContext2D, biome: Biome): CanvasGradien
 const DECOR_PARALLAX = 0.12;
 const SUN_PARALLAX = 0.035;
 const LAVA_PARALLAX = 0.05;
+const SUN_Y = 110;
+const SUN_PERIOD = WIDTH + 160;
+
+// Same travel as the sun disc, so dawn beams stay glued to it.
+function sunScreenXs(scroll: number): number[] {
+  const moved = 620 - scroll * SUN_PARALLAX;
+  const m = ((moved % SUN_PERIOD) + SUN_PERIOD) % SUN_PERIOD;
+  const xs: number[] = [];
+  for (const cx of [m - SUN_PERIOD, m, m + SUN_PERIOD]) {
+    if (cx + 220 >= 0 && cx - 220 <= WIDTH) xs.push(cx);
+  }
+  return xs;
+}
 
 // Anchor minus parallax travel, plus the neighbouring tiles so a sprite
 // straddling the seam stays visible. Storm shelves are wider than the screen,
@@ -53,68 +66,128 @@ function wrappedXs(
   return xs;
 }
 
+function drawCave(ctx: CanvasRenderingContext2D, biome: Biome, scroll: number) {
+  ctx.fillStyle = "#0c1218";
+  ctx.fillRect(0, 0, WIDTH, 16);
+
+  // Hanging rock, attached to the ceiling and repeating with the scroll.
+  const teeth: Array<[number, number, number]> = [
+    [24, 58, 18],
+    [120, 92, 14],
+    [210, 44, 22],
+    [320, 78, 16],
+    [430, 50, 20],
+    [540, 96, 12],
+    [650, 46, 24],
+    [740, 70, 16],
+  ];
+  for (const [x, h, w] of teeth) {
+    for (const sx of wrappedXs(x, scroll, WIDTH, 0, w)) {
+      ctx.fillStyle = biome.mountainFar;
+      ctx.beginPath();
+      ctx.moveTo(sx, 0);
+      ctx.lineTo(sx + w * 0.5, h);
+      ctx.lineTo(sx + w, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = biome.mountainNear;
+      ctx.beginPath();
+      ctx.moveTo(sx + w * 0.32, 0);
+      ctx.lineTo(sx + w * 0.5, h * 0.62);
+      ctx.lineTo(sx + w * 0.66, 0);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  // Steady crystals. No twinkle — the ocean used to strobe and this should not.
+  const crystals: Array<[number, number, string]> = [
+    [168, 34, "#3ec8b8"],
+    [400, 26, "#e0a050"],
+    [688, 40, "#3ec8b8"],
+  ];
+  for (const [x, h, color] of crystals) {
+    for (const sx of wrappedXs(x, scroll, WIDTH, 8, 20)) {
+      ctx.globalAlpha = 0.16;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(sx + 6, 18 + h, 16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(sx, 14);
+      ctx.lineTo(sx + 6, 14 + h);
+      ctx.lineTo(sx + 12, 14);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawDawnBeams(ctx: CanvasRenderingContext2D, scroll: number) {
+  // Wedges that start at the sun. The old shafts were flat bars at y=64,
+  // clustered on the right, so they read as loose yellow rectangles.
+  ctx.save();
+  ctx.globalAlpha = 0.06;
+  ctx.fillStyle = "#ffd060";
+  const spreads = [-150, -55, 45, 140];
+  for (const cx of sunScreenXs(scroll)) {
+    for (const spread of spreads) {
+      ctx.beginPath();
+      ctx.moveTo(cx - 4, SUN_Y + 14);
+      ctx.lineTo(cx + 4, SUN_Y + 14);
+      ctx.lineTo(cx + spread + 22, HEIGHT);
+      ctx.lineTo(cx + spread - 22, HEIGHT);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function drawOceanShafts(ctx: CanvasRenderingContext2D, scroll: number) {
+  ctx.save();
+  ctx.globalAlpha = 0.07;
+  ctx.fillStyle = "#8fd4ea";
+  const shafts: Array<[number, number]> = [
+    [70, 22],
+    [360, 16],
+    [640, 26],
+  ];
+  for (const [x, w] of shafts) {
+    for (const sx of wrappedXs(x, scroll, WIDTH, 12, w + 36)) {
+      ctx.beginPath();
+      ctx.moveTo(sx, -8);
+      ctx.lineTo(sx + w * 0.4, -8);
+      ctx.lineTo(sx + w + 36, HEIGHT + 8);
+      ctx.lineTo(sx - 12, HEIGHT + 8);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
 // ===== Background / sky =====
-export function drawBackground(ctx: CanvasRenderingContext2D, biome: Biome, frame = 0, scroll = 0) {
+export function drawBackground(ctx: CanvasRenderingContext2D, biome: Biome, _frame = 0, scroll = 0) {
   ctx.fillStyle = skyGradient(ctx, biome);
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
   // One sky signature per biome. Storm weather and the tornado stay scenery.
   if (biome.id === "cave") {
-    ctx.fillStyle = biome.mountainNear;
-    ctx.beginPath();
-    const teeth: Array<[number, number]> = [[36, 48], [140, 72], [300, 40], [470, 80], [650, 54]];
-    for (const [x, h] of teeth) {
-      for (const sx of wrappedXs(x, scroll, WIDTH, 0, 28)) {
-        ctx.moveTo(sx, 0);
-        ctx.lineTo(sx + 14, h);
-        ctx.lineTo(sx + 28, 0);
-      }
-    }
-    ctx.fill();
+    drawCave(ctx, biome, scroll);
     return;
   }
 
   if (biome.id === "dawn") {
-    ctx.save();
-    ctx.globalAlpha = 0.08;
-    ctx.fillStyle = "#ffd060";
-    for (let i = 0; i < 3; i++) {
-      const x = 500 + i * 78;
-      const w = 34;
-      for (const sx of wrappedXs(x, scroll, WIDTH, 18, w + 36)) {
-        ctx.beginPath();
-        ctx.moveTo(sx, 64);
-        ctx.lineTo(sx + w, 64);
-        ctx.lineTo(sx + w + 36, HEIGHT);
-        ctx.lineTo(sx - 18, HEIGHT);
-        ctx.closePath();
-        ctx.fill();
-      }
-    }
-    ctx.restore();
+    drawDawnBeams(ctx, scroll);
     return;
   }
 
-  // Underwater light rays — every other frame + fewer rays for perf
+  // Shafts stay on every frame. Skipping odd frames made the ocean strobe.
   if (biome.id === "underwater") {
-    if ((frame & 1) === 0) {
-      ctx.save();
-      ctx.globalAlpha = 0.09;
-      const drift = frame * 0.3;
-      for (let i = 0; i < 3; i++) {
-        const x = ((i * 260 + drift) % (WIDTH + 200)) - 100;
-        const w = 28 + (i % 2) * 12;
-        ctx.fillStyle = "#60d0f0";
-        ctx.beginPath();
-        ctx.moveTo(x, -10);
-        ctx.lineTo(x + w, -10);
-        ctx.lineTo(x + w + 50, HEIGHT + 10);
-        ctx.lineTo(x + 50, HEIGHT + 10);
-        ctx.closePath();
-        ctx.fill();
-      }
-      ctx.restore();
-    }
+    drawOceanShafts(ctx, scroll);
     return;
   }
 
@@ -197,10 +270,9 @@ export function drawStars(
   if (!biome.starCount) return;
   const isOcean = biome.id === "underwater";
   for (const s of stars) {
-    const twinkle = 0.5 + 0.5 * Math.sin(frame * 0.05 + s.twinkle);
-    ctx.globalAlpha = 0.3 + twinkle * 0.5;
     ctx.fillStyle = biome.starColor;
     if (isOcean) {
+      ctx.globalAlpha = 0.55;
       // Bubbles: circles that wobble and drift upward
       const wobble = Math.sin(frame * 0.02 + s.twinkle) * 3;
       const drift = (frame * 0.15 + s.twinkle * 100) % (HEIGHT + 40) - 20;
@@ -210,13 +282,14 @@ export function drawStars(
       ctx.beginPath();
       ctx.arc(bx, by, r, 0, Math.PI * 2);
       ctx.fill();
-      // Tiny highlight on bubble
-      ctx.globalAlpha = 0.5 * ctx.globalAlpha;
+      ctx.globalAlpha = 0.22;
       ctx.fillStyle = "#ffffff";
       ctx.beginPath();
       ctx.arc(bx - r * 0.3, by - r * 0.3, r * 0.3, 0, Math.PI * 2);
       ctx.fill();
     } else {
+      const twinkle = 0.5 + 0.5 * Math.sin(frame * 0.05 + s.twinkle);
+      ctx.globalAlpha = 0.3 + twinkle * 0.5;
       ctx.fillRect(s.x, s.y, s.size, s.size);
     }
   }
@@ -227,11 +300,8 @@ export function drawSun(ctx: CanvasRenderingContext2D, biome: Biome, scroll = 0)
   if (!biome.hasSun || !biome.sunColor) return;
   const sunColor = biome.sunColor;
   // Cheap soft halo — no radial gradient (expensive when recreated each frame)
-  const period = WIDTH + 160;
-  const moved = 620 - scroll * SUN_PARALLAX;
-  const m = ((moved % period) + period) % period;
-  const y = 110;
-  for (const cx of [m - period, m, m + period]) {
+  const y = SUN_Y;
+  for (const cx of sunScreenXs(scroll)) {
     if (cx + 52 < 0 || cx - 52 > WIDTH) continue;
     ctx.fillStyle = "rgba(255, 208, 96, 0.18)";
     ctx.beginPath();
@@ -274,8 +344,40 @@ export function drawMountains(
   biome: Biome
 ) {
   const isOcean = biome.id === "underwater";
+  const isCave = biome.id === "cave";
 
-  if (isOcean) {
+  if (isCave) {
+    ctx.fillStyle = biome.mountainFar;
+    for (const m of far) {
+      const h = m.height * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(m.x, HEIGHT);
+      ctx.lineTo(m.x + 10, HEIGHT - h * 0.35);
+      ctx.lineTo(m.x + 34, HEIGHT - h);
+      ctx.lineTo(m.x + 52, HEIGHT - h * 0.4);
+      ctx.lineTo(m.x + 86, HEIGHT);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = biome.mountainNear;
+    for (const m of near) {
+      const h = m.height * 0.65;
+      ctx.beginPath();
+      ctx.moveTo(m.x, HEIGHT);
+      ctx.lineTo(m.x + 12, HEIGHT - h * 0.3);
+      ctx.lineTo(m.x + 40, HEIGHT - h * 0.72);
+      ctx.lineTo(m.x + 62, HEIGHT - h * 0.28);
+      ctx.lineTo(m.x + 104, HEIGHT);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(m.x + 42, HEIGHT);
+      ctx.lineTo(m.x + 50, HEIGHT - h * 0.9);
+      ctx.lineTo(m.x + 60, HEIGHT);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else if (isOcean) {
     // Far layer: kelp/seaweed silhouettes (dark teal mounds)
     ctx.fillStyle = biome.mountainFar;
     for (const m of far) {
